@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice lab · VoiceProcessor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23156b57'/%3E%3Cpath d='M9 12v8m7-12v16m7-12v8' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/assets/test.css">
+  <script type="module" src="/assets/test.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="VoiceProcessor voice lab"><span class="brand-mark" aria-hidden="true">ııı</span> VoiceProcessor <span class="brand-divider">/</span> <span class="brand-sub">Voice lab</span></a>
+    <span class="status" id="server-status" role="status">Checking server</span>
+  </header>
+  <main>
+    <div class="intro"><div><p class="eyebrow">LOCAL VOICE WORKSPACE</p><h1>Your voice. Understood.</h1><p class="lede">Meet your voice model. Enroll, speak naturally, and see exactly what it hears.</p></div><span class="local-note"><span class="dot"></span> Inference stays on your server</span></div>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div class="workspace">
+      <aside class="setup">
+        <section class="card">
+          <div class="section-label"><span class="step">01</span><h2>Connect your session</h2></div>
+          <form id="connect-form">
+            <label for="server-url">Server address</label><input id="server-url" type="url" required spellcheck="false" autocomplete="url">
+            <label for="api-key">API key <span class="field-note">Optional locally</span></label><input id="api-key" type="password" autocomplete="off" placeholder="Optional unless configured in .env">
+            <p class="hint">Leave blank for local PC mode. If set, the key stays in this tab only.</p>
+            <button class="button secondary full" id="connect-button" type="submit">Connect</button>
+          </form>
+        </section>
+        <section class="card">
+          <div class="section-label"><span class="step">02</span><h2>Make it your voice</h2></div>
+          <label for="speaker-id">Speaker ID</label><input id="speaker-id" placeholder="e.g. aditya" maxlength="64" pattern="[A-Za-z0-9_-]+" autocomplete="off" spellcheck="false">
+          <label for="profiles">Enrolled voices</label><select id="profiles"><option value="">Connect to load voices</option></select>
+          <p class="hint">One-time setup: read three phrases in your normal command voice. Use the microphone and distance you will use for work.</p>
+          <ol class="enrollment-phrases" id="enrollment-phrases">
+            <li><span data-enrollment-phrase>Next clip. Previous clip. Select left hand. Select right hand.</span><small id="take-status-0">Not recorded</small><button class="text-button" data-retake="0" hidden>Record again</button></li>
+            <li><span data-enrollment-phrase>Change the object in my right hand from a comb to a brush.</span><small id="take-status-1">Not recorded</small><button class="text-button" data-retake="1" hidden>Record again</button></li>
+            <li><span data-enrollment-phrase>Save draft. Play the video. Pause the video. Submit annotation.</span><small id="take-status-2">Not recorded</small><button class="text-button" data-retake="2" hidden>Record again</button></li>
+          </ol>
+          <div class="enrollment-prompt" id="enrollment-prompt" hidden><strong id="enrollment-progress"></strong><p id="enrollment-phrase"></p><span id="enrollment-countdown" role="status"></span></div>
+          <button class="button secondary full" id="enroll-button" disabled>Start guided enrollment</button>
+          <button class="button secondary full" id="finish-enroll" hidden>Done speaking this phrase</button>
+          <button class="text-button enrollment-cancel" id="cancel-enroll" hidden>Pause enrollment</button>
+          <p class="hint" id="enrollment-quality" role="status">About 25 seconds, with automatic phrase changes and recording checks.</p>
+          <div class="or"><span>or upload a reference WAV</span></div>
+          <label class="file-label" for="enroll-files">Choose reference clips<input id="enroll-files" type="file" accept=".wav,audio/wav" multiple disabled></label>
+          <p class="hint">1–5 mono, 16 kHz PCM16 WAVs. At least 1 second of voiced speech per clip.</p>
+          <audio id="reference-player" controls hidden aria-label="Reference recording playback"></audio>
+          <label class="check"><input id="speaker-filter" type="checkbox" checked><span>Only recognize my enrolled voice<small>Turn off to test transcription for any speaker.</small></span></label>
+        </section>
+        <section class="server-facts" aria-label="Server diagnostics"><div><span>Recognizer</span><strong id="model-name">—</strong></div><div><span>Server memory</span><strong id="server-ram">—</strong></div><div><span>Active streams</span><strong id="server-streams">—</strong></div></section>
+      </aside>
+      <div class="test-area">
+        <section class="card live-card">
+          <div class="card-heading"><div><p class="eyebrow">03 · SPEAK & EXPLORE</p><h2>Live recognition</h2></div><span class="status neutral" id="mic-status">Microphone off</span></div>
+          <div class="mic-controls"><button class="button primary" id="listen-button" disabled><span aria-hidden="true">◉</span> Start listening</button><button class="button secondary" id="stop-button" disabled>Stop</button><div class="level" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="level-meter"><div id="level-fill"></div></div></div>
+          <label for="microphone">Microphone</label><select id="microphone"><option value="">System default microphone</option></select>
+          <p class="hint" id="input-diagnostic" role="status">Microphone level will appear when recording starts.</p>
+          <p class="hint" id="volume-gate-status">Connect to see the voice start and continuation levels.</p>
+          <label class="check"><input id="keep-diagnostic" type="checkbox"><span>Keep the last 20 seconds for diagnosis<small>Optional. Audio stays in this tab for playback or WAV download after stopping.</small></span></label>
+          <audio id="diagnostic-player" controls hidden aria-label="Diagnostic microphone recording"></audio>
+          <a id="diagnostic-download" class="text-button" download="voiceprocessor-diagnostic.wav" hidden>Download diagnostic WAV</a>
+          <p class="hint" id="listening-hint">Continuous listening. Short commands are welcome; no need to stretch your words.</p>
+          <div class="transcript-area"><div class="transcript-label"><span>TRANSCRIPT</span><span id="transcript-state">Waiting for audio</span></div><p id="transcript" class="transcript placeholder" aria-live="polite">A little sound. A clear intention.</p><p id="partial" class="partial" aria-live="polite"></p></div>
+          <div class="metrics"><div><span>Speaker match</span><strong id="speaker-score">—</strong><small id="speaker-detail">Enroll to verify identity</small></div><div><span>Intent</span><strong id="intent-name">—</strong><small id="intent-confidence">Waiting for a command</small></div><div><span>Phrase match</span><strong id="phrase-score">—</strong><small>Against your expected phrase</small></div><div><span>STT compute</span><strong id="stt-time">—</strong><small id="buffer-time">Audio buffer: —</small></div></div>
+          <details class="result-details"><summary>Interpreted command & stage timings</summary><pre id="result-json">Your structured result will appear here.</pre></details>
+        </section>
+        <section class="card practice-card"><div class="card-heading"><h2>Give it something to hear</h2><span class="muted">Optional phrase comparison</span></div><div class="phrases"><button data-phrase="next clip">Next clip</button><button data-phrase="select left hand">Select left hand</button><button data-phrase="change right hand object from comb to brush">Change an object</button></div><label for="expected-phrase">What you plan to say</label><input id="expected-phrase" placeholder="Type an expected phrase to measure word accuracy" maxlength="2000"><p class="hint">Phrase match compares recognized words with this text. Intent confidence is a rule score, not voice recognition accuracy.</p><div class="upload-row"><label class="file-label" for="test-file">Test a recorded WAV<input id="test-file" type="file" accept=".wav,audio/wav" disabled></label><span class="hint">Uses the full voice pipeline and current speaker filter.</span></div></section>
+        <section class="card"><div class="card-heading"><h2>Test interpretation separately</h2><span class="muted">Text only · no audio</span></div><form id="text-form" class="text-form"><label class="sr-only" for="text-command">Command to interpret</label><input id="text-command" placeholder="e.g. in left hand replace cup with mug" maxlength="2000" required><button class="button secondary" id="interpret-button" disabled>Interpret</button></form><pre id="text-result" class="text-result" hidden></pre></section>
+        <section class="card history-card"><div class="card-heading"><h2>Session results <span class="count" id="result-count">0</span></h2><div class="history-actions"><button class="text-button" id="export-button" disabled>Export JSON</button><button class="text-button" id="clear-button">Clear</button></div></div><div id="history" class="history"><p class="empty">Your completed voice tests will collect here.</p></div><details class="event-details"><summary>Stream event log</summary><pre id="event-log">No events yet.</pre></details></section>
+      </div>
+    </div>
+    <footer>English voice lab · Audio is sent only to the server address above. Reference embeddings are stored there; recordings stay in this tab.</footer>
+  </main>
+</body>
+</html>

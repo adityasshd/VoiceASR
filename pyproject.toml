@@ -1,0 +1,61 @@
+[project]
+name = "voiceprocessor"
+version = "0.1.0"
+description = "Bounded-memory, offline CPU voice processing for annotation commands"
+readme = "README.md"
+authors = [
+    { name = "Aditya-AR-A", email = "adityaraj.anshukumar50@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "anyio>=4.16.0",
+    "fastapi>=0.168.3",
+    "faster-whisper>=1.2.1",
+    "numpy>=2.5.5",
+    "psutil>=7.2.2",
+    "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.37",
+    "rapidfuzz>=4.0.1",
+    "sherpa-onnx>=2.0.4",
+    "uvicorn>=0.58.0",
+    "webrtcvad-wheels>=2.0.14.post1",
+    "websockets>=17.4",
+]
+
+[project.scripts]
+voiceprocessor = "voiceprocessor:main"
+
+[project.optional-dependencies]
+tuner = ["sounddevice>=0.5.5"]
+
+[build-system]
+requires = ["uv_build>=0.12.16,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["models: opt-in tests requiring downloaded models and reference WAVs"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+strict = true
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+]
