@@ -254,6 +254,26 @@ def test_local_username_only_mode_without_api_key(tmp_path, monkeypatch, speech)
             final = next(e for e in events if e["type"] == "final_result")
             assert final["intent"] == "dictate"
             assert final["response"]["action"] == "dictate"
+        counts = local_client.get("/health").json()["dictation_counts"]
+        assert counts["transcribed"] == 1 and counts["speaker_mismatch"] == 0
+
+
+def test_live_dictation_counters_distinguish_competitor_rejections(client, headers, runtime, speech):
+    enroll(client, headers, speech)
+    runtime.encoder.vector = np.array([0, 1], dtype=np.float32)
+    runtime.enroll("bob", [wav_bytes(speech)])
+    with client.websocket_connect("/ws/stream") as socket:
+        socket.send_json({"token": TOKEN, "mode": "dictation", "speaker_id": "alice"})
+        assert socket.receive_json()["type"] == "ready"
+        raw = pcm16_encode(speech)
+        for offset in range(0, len(raw), 640):
+            socket.send_bytes(raw[offset:offset + 640])
+        socket.send_json({"type": "stop"})
+        while socket.receive_json()["type"] != "flushed":
+            pass
+    counts = client.get("/health").json()["dictation_counts"]
+    assert counts["speaker_mismatch"] == counts["competing_profile"] == 1
+    assert counts["transcribed"] == 0 and runtime.stt.calls == 0
 
 
 def test_ws_context_and_manual_endpointing_roundtrip(client, runtime, speech):

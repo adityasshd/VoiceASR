@@ -42,6 +42,15 @@ class Runtime:
         )
         self.pending = 0
         self.clients = 0
+        # Only the WebSocket event loop updates these process-lifetime totals.
+        self.dictation_counts = {
+            "transcribed": 0,
+            "recovered_after_pause": 0,
+            "speaker_mismatch": 0,
+            "competing_profile": 0,
+            "no_transcript": 0,
+            "other_rejection": 0,
+        }
         self._stats_lock = threading.Lock()
         self._running = 0
         self._peak_running = 0
@@ -85,6 +94,27 @@ class Runtime:
 
         future.add_done_callback(done)
         return await asyncio.shield(future)
+
+    def count_dictation(self, event: Event) -> None:
+        if event.get("mode") != "dictation":
+            return
+        checks = event.get("speaker_checks", [])
+        if event["type"] == "final_result":
+            self.dictation_counts["transcribed"] += 1
+            if any(c.get("kind") == "pause_recheck" for c in checks) and any(
+                not c["matched"] for c in checks
+            ):
+                self.dictation_counts["recovered_after_pause"] += 1
+        elif event["type"] == "rejected":
+            reason = event.get("detail")
+            if reason == "speaker_mismatch":
+                self.dictation_counts["speaker_mismatch"] += 1
+                if any(c.get("competitor_won") for c in checks):
+                    self.dictation_counts["competing_profile"] += 1
+            elif reason == "no_transcript":
+                self.dictation_counts["no_transcript"] += 1
+            else:
+                self.dictation_counts["other_rejection"] += 1
 
     def statistics(self) -> dict[str, int | float]:
         with self._stats_lock:

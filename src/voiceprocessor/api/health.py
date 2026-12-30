@@ -37,6 +37,7 @@ async def health(request: Request) -> dict[str, Any]:
         "native_thread_budget": runtime.settings.inference_workers * runtime.settings.cpu_threads,
         "max_clients": runtime.settings.max_clients,
         "speaker_threshold": runtime.settings.speaker_threshold,
+        "dictation_counts": runtime.dictation_counts.copy(),
         "min_speech_ms": runtime.settings.min_speech_ms,
         "min_speech_rms_dbfs": runtime.settings.min_speech_rms_dbfs,
         "volume_gate_enabled": runtime.settings.volume_gate_enabled,

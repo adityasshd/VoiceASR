@@ -124,6 +124,18 @@ for _verb in ("done", "stop", "end", "exit"):
 # cannot be silently interpreted as unscoped replacements.
 RULES: list[tuple[str, re.Pattern[str]]] = [
     (
+        "reverse_action",
+        re.compile(
+            r"reverse (?:the )?(?:(?P<hand>left|right|both|each) hands? )?"
+            r"(?:(?P<index>\w+) )?action(?: number (?P<number>\w+)| for (?P<qualifier>.+))?",
+            re.I,
+        ),
+    ),
+    (
+        "reverse_action",
+        re.compile(r"reverse (?:the )?action (?:in|on|of) (?:the )?(?P<hand>left|right|both) hands?", re.I),
+    ),
+    (
         "select_hand",
         re.compile(r"select (?:on )?(?:the )?(?P<hand>left|right|both) hands?", re.I),
     ),
@@ -460,6 +472,17 @@ class IntentEngine:
             ):
                 if key in entities:
                     entities[key] = entities[key].lower()
+            if intent == "reverse_action":
+                if scope and match.groupdict().get("hand"):
+                    return self._unknown(command)
+                if "index" in entities:
+                    if "number" in entities or "qualifier" in entities:
+                        return self._unknown(command)
+                    entities["number"] = entities.pop("index")
+                if "number" in entities:
+                    ordinal = re.fullmatch(r"(\d+)(?:st|nd|rd|th)", entities["number"], re.I)
+                    if ordinal:
+                        entities["number"] = ordinal[1]
             if intent == "hand_field_edit":
                 spec = entities["field_spec"]
                 if entities.get("field"):
@@ -484,7 +507,8 @@ class IntentEngine:
                     entities["qualifier"] = qualifier[1]
             if "number" in entities:
                 number = spoken_number(entities["number"])
-                if number is None or not 1 <= number <= 9999:
+                maximum = 99 if intent == "reverse_action" else 9999
+                if number is None or not 1 <= number <= maximum:
                     return self._unknown(command)
                 entities["number"] = number
             if intent == "set_speed":
@@ -530,6 +554,14 @@ class IntentEngine:
         # FinalResult.transcript. Rebuild syntax only, preserving payload text.
         if intent == "copy_hand":
             command = f"copy {entities['source_hand']} hand to {entities['destination_hand']} hand"
+        elif intent == "reverse_action":
+            hand = entities.get("hand")
+            scope = f"{hand} hand{'s' if hand == 'both' else ''} " if hand else ""
+            command = f"reverse {scope}action"
+            if "number" in entities:
+                command += f" number {entities['number']}"
+            if "qualifier" in entities:
+                command += f" for {entities['qualifier']}"
         elif intent == "hand_field_edit":
             spec = str(entities["field_spec"])
             command = f"change {entities['hand']} hand {spec} to {entities['value']}"

@@ -51,9 +51,8 @@ quiet periods before an utterance starts are not included in that counter.
 Core commands and basic action verbs are defined in
 `src/voiceprocessor/pipeline/vocabulary.py`, including hand headings, editing,
 navigation, playback and actions such as holds, picks up, puts, places, touches,
-pushes and pulls. They are always available to the Whisper decoder without
-environment configuration. The old duplicated parser-specific hint constant
-was removed.
+pushes and pulls. Whisper uses these hints in command mode. Dictation uses
+the hand headings, `and` and `and then` alongside clip and site vocabulary.
 
 `VOICEPROCESSOR_STT_HOTWORDS` now contains only optional extra site vocabulary.
 The local `.env` was migrated by removing its 20 built-in terms; no custom terms

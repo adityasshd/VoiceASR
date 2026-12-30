@@ -1,6 +1,6 @@
 # VoiceProcessor
 
-Local, CPU-only English voice processing for the annotation commands in `TargetJS.js`.
+Local, CPU-only English voice processing for the annotation commands in `TargetJS.v1.1.6.js`.
 Python 3.12+, FastAPI, uv, no PyTorch, no LLM, and no inference network calls.
 
 Each user's PC runs its own service: microphone → volume gate → spectral gate → Silero VAD
@@ -25,13 +25,13 @@ Each PC needs Python/uv, its own `.env` key, downloaded models, and its own voic
 enrollment. Model files and profiles are not included in a source checkout.
 Edit `VOICEPROCESSOR_CORS_ORIGINS` in `.env`
 to the exact browser application's origin, including scheme and port. The example
-uses the annotation site's origin from `TargetJS.js`. CORS and WebSocket Origin
+uses the annotation site's origin from `TargetJS.v1.1.6.js`. CORS and WebSocket Origin
 checks use the same allowlist; the built-in page's own origin is also allowed for
 WebSockets. Non-browser clients may omit Origin. The localhost userscript bridge
 uses the blank API key in `.env.example`; a configured API key must contain at
 least 16 characters and is required from authenticated clients such as the voice lab.
 
-## Userscript integration (1.1.4)
+## Userscript integration (1.1.6)
 
 Userscript **1.1.4** uses stable microphone gain (requests automatic gain control
 off). The backend applies a lower-volume gate before VAD and recognition; the
@@ -53,7 +53,7 @@ payloads; command parsing and existing caption text are unchanged.
 Userscript **1.1.1** adds [per-request clip and personal vocabulary hints](docs/contextual-recognition.md).
 Restart the service when updating the userscript to enable this feature.
 
-Install the updated `TargetJS.js` in the userscript manager and restart the Python
+Install `TargetJS.v1.1.6.js` in the userscript manager and restart the Python
 service together. Voice protocol v2 adds clip/mode context IDs and manual PTT
 endpoints. The script captures PCM and applies the server's returned commands;
 speech recognition runs entirely in Python. If the service is offline or outdated,
@@ -117,9 +117,9 @@ does not run STT or require perfect transcription. After recording, playback is
 available; **Record again** replaces only that take. Uploaded references remain
 supported. The server rejects insufficient speech, very quiet speech (below
 the configured live volume floor, −42 dBFS RMS by default), and clipping affecting at least 1% of samples.
-For multiple takes, a minimum pairwise cosine below 0.4 rejects the batch as
-inconsistent. This conservative recording check needs evaluation with real users;
-it is separate from the command speaker-match threshold of 0.65. A rejected batch
+For multiple takes, a minimum pairwise cosine below 0.35 rejects the batch as
+inconsistent. Each added take must also match an existing template at 0.32 or
+higher. These enrollment checks are separate from live speaker matching. A rejected batch
 never replaces an existing profile. Stop and restart listening after re-enrollment
 to use the updated reference.
 
@@ -339,13 +339,31 @@ raw audio windows through longer utterances, including the ending. Partials are
 provisional and must
 never trigger actions. Brief commands are checked directly at their endpoint;
 the early-check interval is not a minimum command length. The default speech
-minimum is 120 ms (`VOICEPROCESSOR_MIN_SPEECH_MS`), with a more sensitive VAD
-setting of 1 (`VOICEPROCESSOR_VAD_AGGRESSIVENESS`). The same speaker threshold
-applies to every command, including short ones; previous matches never bypass it.
+minimum is 100 ms (`VOICEPROCESSOR_MIN_SPEECH_MS`). A previous match never
+bypasses the current check. When other profiles are enrolled, the service
+also compares the best alternative score. A close competing match can veto
+even a high score, and a clear lead can qualify below the base threshold.
 Short clips contain less identity evidence and may still fail the similarity check.
 Default cosine threshold `0.42` (`0.38` in `.env.example`) needs calibration with
 genuine target and wrong
 speaker recordings. Voice matching is a filter, not an authentication factor.
+
+For dictation with pauses of at least 600 ms, the service can check speech
+missed by the overlapping windows or retry a single pause-heavy failure.
+It checks up to three separate stretches of speech, each at most two seconds,
+with the same speaker rules. A competing profile veto blocks recovery.
+The original audio, including pauses, still goes to transcription. Look for
+`kind: "pause_recheck"` in `speaker_checks`. The lowest original score
+can remain visible even when the recheck passes.
+
+The `dictation_counts` object at [local health](http://127.0.0.1:8001/health)
+counts WebSocket dictation results across tabs since startup. Compare before
+and after a session. `recovered_after_pause` is included in `transcribed`,
+and `competing_profile` is included in `speaker_mismatch`. `no_transcript`
+and `other_rejection` count separate failures. These counters keep no audio,
+profile names or transcripts. They measure server outcomes, not text insertion.
+For recurring mismatches, check the selected profile and use **Cmds → Add sample**
+with the same microphone and speaking style you use for dictation.
 
 ## WebSocket protocol
 
@@ -386,7 +404,7 @@ activity. Uvicorn also provides protocol ping/pong, handled automatically by cli
 
 ## Annotation command integration
 
-The rules follow `VOICE_COMMAND_GROUPS` and the router in your `TargetJS.js`:
+The rules follow `VOICE_COMMAND_GROUPS` and the router in `TargetJS.v1.1.6.js`:
 navigation/marked clips, confirm/save/submit, playback/speed, hand selection and
 edits, scoped replacements, word/range selection/deletion, insertions, suggestions,
 description reuse, error workflow, scene, dictation, spelling and panels.
@@ -394,6 +412,13 @@ description reuse, error workflow, scene, dictation, spelling and panels.
 Examples: `next clip`, `clip twenty three`, `change right hand object from comb to
 brush`, `in left hand replace cup with mug`, `insert action two at end of left
 hand`, `scene a wooden table`, `error out of frame`, `submit task`.
+
+With `TargetJS.v1.1.6.js`, say `reverse left hand action` to switch between
+“picks up the box from the ground” and “puts the box on the ground”. For multiple
+actions, use `reverse right hand second action` or `reverse left hand action for the cup`.
+`reverse action` uses the cursor or selection inside one action. `reverse both hands action`
+targets the Both hands section. `reverse each hand action` edits Left and Right together
+when both targets are clear. Say `undo` to restore the original caption.
 
 Exact rules run first. Fuzzy matching only repairs a small list of short navigation
 and playback commands; it never guesses submission, deletion or edit payloads.
@@ -405,9 +430,8 @@ field specification in the entities and the complete command in the response.
 to the existing browser voice router using its current bridge/context. The Python
 backend does not modify DOM, infer current caption selections, execute spelling,
 or submit tasks itself. Mode transitions and validation stay in the browser. The
-server is stateless with respect to command/dictation/error modes. This implementation
-does not change `TargetJS.js`'s microphone transport; replacing its Web Speech capture
-with PCM streaming is a separate client integration.
+userscript streams PCM audio to VoiceProcessor over WebSocket. If the service
+is offline or incompatible, the userscript stops listening and displays an error.
 
 ## ngrok
 

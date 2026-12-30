@@ -4,7 +4,50 @@ from conftest import EnergyVAD
 
 from voiceprocessor.pipeline.intent import IntentEngine
 from voiceprocessor.pipeline.orchestrator import StreamSession
-from voiceprocessor.pipeline.text import format_dictation
+from voiceprocessor.pipeline.text import correct_dictation, format_dictation
+from voiceprocessor.schemas import SpeechContext
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("Holds the cup end places it down.", "Holds the cup and places it down."),
+    ("The left hand holds the blue end silver coils.", "The left hand holds the blue and silver coils."),
+    ("Holds the bottel end lifst it.", "Holds the bottle and lifts it."),
+    ("Holds the cup end the plate.", "Holds the cup and the plate."),
+    ("Holds the cup end right hand lifts it.", "Holds the cup and right hand lifts it."),
+    ("Holds the cup end lifts it end places it down.", "Holds the cup and lifts it and places it down."),
+    ("The left hand holds the end of the cable.", "The left hand holds the end of the cable."),
+    ("Grips the loose end and pulls it.", "Grips the loose end and pulls it."),
+    ("The end cap is black.", "The end cap is black."),
+    ("end dictation", "end dictation"),
+    ("Literal end then", "Literal end then"),
+    ("Holds the bottel.", "Holds the bottle."),
+])
+def test_contextual_dictation_correction(raw, expected):
+    assert correct_dictation(raw, ["bottle", "coils"]) == expected
+
+
+def test_ambiguous_object_is_not_guessed():
+    assert correct_dictation("Holds the plase.", ["plate", "plane"]) == "Holds the plase."
+    assert correct_dictation("Holds the bottel.", []) == "Holds the bottel."
+    assert correct_dictation("Holds the cable end cap.", ["cable", "cap"]) == "Holds the cable end cap."
+    assert correct_dictation("Holds the cup and starts turning.", ["stars"]) == "Holds the cup and starts turning."
+    assert correct_dictation("Holds the cup. End turns.", []) == "Holds the cup. End turns."
+
+
+def test_dictation_uses_clip_context_and_keeps_raw_recognition(settings):
+    class STT:
+        supports_partials = False
+
+        def transcribe(self, audio):
+            return "Holds the bottel end lifst it."
+
+    session = StreamSession(settings, STT(), None, IntentEngine(), vad=EnergyVAD(), mode="dictation")
+    session.set_mode("dictation", vocabulary=SpeechContext(active=["bottle"]))
+    for _ in range(20):
+        session.feed(np.full(320, 0.1, dtype=np.float32))
+    result = session.flush()[-1]
+    assert result["transcript"] == "Holds the bottel end lifst it."
+    assert result["response"]["command"] == "Holds the bottle and lifts it."
 
 
 @pytest.mark.parametrize(("raw", "expected"), [

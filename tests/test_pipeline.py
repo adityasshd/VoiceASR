@@ -234,6 +234,18 @@ def test_final_verification_covers_prefix_middle_and_tail_before_whole_utterance
     assert event["speaker_checks"][-1]["end_ms"] == len(segments) * 2000
 
 
+def test_dictation_checks_completed_windows_before_endpoint_and_verifies_tail(settings):
+    session, encoder, stt = make_session(settings)
+    session.set_mode("dictation")
+    feed(session, np.full(40000, 0.1, dtype=np.float32))
+    assert [(c["start_ms"], c["end_ms"]) for c in session.speaker_checks] == [(0, 2000)]
+    assert stt.calls == 0
+    encoder.vector = np.array([0, 1], dtype=np.float32)
+    result = session.flush()[-1]
+    assert result["detail"] == "speaker_mismatch" and stt.calls == 0
+    assert [(c["start_ms"], c["end_ms"]) for c in result["speaker_checks"]] == [(0, 2000), (500, 2500)]
+
+
 def test_target_windows_preserve_pauses_and_report_weakest_similarity(settings):
     class InspectEncoder:
         def __init__(self):
@@ -280,6 +292,86 @@ def test_sparse_tail_still_requires_original_final_speaker_check(settings):
     assert event["detail"] == "speaker_mismatch" and stt.calls == 0
     assert event["speaker_checks"][-1]["speech_ms"] < 800
     assert not event["speaker_checks"][-1]["matched"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "tail", "expected"),
+    [("dictation", 0.1, "final_result"), ("dictation", 0.2, "rejected"), ("command", 0.1, "rejected")],
+)
+def test_pause_recheck_isolates_the_ending_and_preserves_transcription_audio(settings, mode, tail, expected):
+    class PauseEncoder:
+        def embed(self, audio):
+            if np.mean(audio == 0) > 0.5:
+                return np.array([0.29, 0.957], dtype=np.float32)
+            return np.array([0, 1] if audio[-1] > 0.15 else [1, 0], dtype=np.float32)
+
+    class InspectSTT(CountingSTT):
+        def transcribe(self, audio):
+            np.testing.assert_array_equal(audio, original)
+            return super().transcribe(audio)
+
+    settings.denoise = False
+    stt = InspectSTT()
+    session = StreamSession(
+        settings, stt, PauseEncoder(), IntentEngine(), "alice",
+        np.array([1, 0], dtype=np.float32), EnergyVAD(), mode=mode, endpointing="manual",
+    )
+    original = np.concatenate([
+        np.full(40000, 0.1, dtype=np.float32), np.zeros(24000, dtype=np.float32),
+        np.full(6400, tail, dtype=np.float32),
+    ])
+    feed(session, original)
+    result = session.flush()[-1]
+    assert result["type"] == expected
+    assert stt.calls == int(expected == "final_result")
+    last = result["speaker_checks"][-1]
+    if mode == "dictation":
+        assert last["kind"] == "pause_recheck"
+        assert (last["start_ms"], last["end_ms"], last["speech_ms"]) == (3900, 4400, 400)
+        assert last["matched"] == (expected == "final_result")
+    else:
+        assert "kind" not in last
+
+
+def test_pause_recheck_never_overrides_a_competing_speaker(settings):
+    class CompetitorEncoder:
+        def embed(self, audio):
+            return np.array([0, 1] if np.mean(audio == 0) > 0.5 else [1, 0], dtype=np.float32)
+
+    stt = CountingSTT()
+    session = StreamSession(
+        settings, stt, CompetitorEncoder(), IntentEngine(), "alice",
+        np.array([1, 0], dtype=np.float32), EnergyVAD(), mode="dictation",
+        competitor_prototypes={"bob": [np.array([0, 1], dtype=np.float32)]},
+    )
+    feed(session, np.concatenate([
+        np.full(40000, 0.1, dtype=np.float32), np.zeros(24000, dtype=np.float32),
+        np.full(6400, 0.1, dtype=np.float32),
+    ]))
+    result = session.flush()[-1]
+    assert result["detail"] == "speaker_mismatch" and stt.calls == 0
+    assert result["speaker_checks"][-1]["competitor_won"]
+    assert not any("kind" in check for check in result["speaker_checks"])
+
+
+def test_short_prefix_cannot_be_skipped_before_a_matching_tail(settings):
+    class PrefixEncoder:
+        def embed(self, audio):
+            return np.array([0, 1] if audio.max() > 0.15 else [1, 0], dtype=np.float32)
+
+    stt = CountingSTT()
+    session = StreamSession(
+        settings, stt, PrefixEncoder(), IntentEngine(), "alice",
+        np.array([1, 0], dtype=np.float32), EnergyVAD(), mode="dictation",
+    )
+    feed(session, np.concatenate([
+        np.full(6400, 0.2, dtype=np.float32), np.zeros(24000, dtype=np.float32),
+        np.full(32000, 0.1, dtype=np.float32),
+    ]))
+    result = session.flush()[-1]
+    assert result["detail"] == "speaker_mismatch" and stt.calls == 0
+    assert result["speaker_checks"][-1]["kind"] == "pause_recheck"
+    assert result["speaker_checks"][-1]["start_ms"] == 0
 
 
 def test_fast_command_streaming_skips_slow_whisper_for_exact_workflow_commands(settings):

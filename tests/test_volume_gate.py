@@ -101,6 +101,27 @@ def test_quiet_input_alone_never_starts_recognizers_and_context_reset_closes_gat
     assert not session.volume_gate.is_open
 
 
+def test_sustained_background_does_not_hold_dictation_open(settings):
+    class Encoder:
+        def embed(self, audio):
+            return np.array([1, 0] if np.max(audio) > 0.05 else [0, 1], dtype=np.float32)
+
+    stt = CountingSTT()
+    session = StreamSession(
+        settings, stt, Encoder(), IntentEngine(), "alice", np.array([1, 0], dtype=np.float32),
+        EnergyVAD(), mode="dictation",
+    )
+    events = []
+    for level, count in [(-36, 150), (-20, 80), (-36, 120)]:
+        for _ in range(count):
+            events.extend(session.feed(frame(level)))
+    assert sum(event.get("background_detected", False) for event in events) == 1
+    assert sum(event["type"] == "final_result" for event in events) == stt.calls == 1
+    assert not session.active
+    session.set_mode("dictation", context_id=1, endpointing="manual")
+    assert session.feed(frame(-36))[0]["type"] == "speech_start"
+
+
 def test_gate_can_be_disabled_for_calibration_and_manual_ptt_keeps_its_endpoint(settings):
     settings.volume_gate_enabled = False
     settings.min_speech_rms_dbfs = -50

@@ -77,10 +77,12 @@ def test_whisper_hints_are_per_call_and_do_not_mutate_shared_settings():
     stt.transcribe_with_context(audio, "cobalt")
     stt.transcribe_with_context(audio, "coils")
     stt.transcribe(audio)
+    stt.transcribe_dictation(audio, "cobalt")
     hints = [options["hotwords"].split(", ") for options in stt.model.options]
     assert hints[0][0] == "cobalt" and hints[1][0] == "coils"
     assert "coils" not in hints[0] and "cobalt" not in hints[1]
-    for terms in hints:
+    assert hints[-1] == ["cobalt", "left hand", "right hand", "both hands", "and", "and then", "replace", "undo"]
+    for terms in hints[:-1]:
         assert set(CORE_HOTWORDS.split(", ")) <= set(terms)
         assert len(terms) == len(set(terms))
     assert stt.hotwords == "replace, undo"

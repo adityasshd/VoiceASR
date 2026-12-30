@@ -3,6 +3,30 @@ import pytest
 from voiceprocessor.pipeline.intent import IntentEngine
 
 
+@pytest.mark.parametrize(("text", "command", "entities"), [
+    ("reverse action", "reverse action", {}),
+    ("Reverse left hand action", "reverse left hand action", {"hand": "left"}),
+    ("reverse the right hand second action", "reverse right hand action number 2", {"hand": "right", "number": 2}),
+    ("reverse action in both hands", "reverse both hands action", {"hand": "both"}),
+    ("reverse each hand action", "reverse each hand action", {"hand": "each"}),
+    ("reverse left hand action for the cup", "reverse left hand action for the cup",
+     {"hand": "left", "qualifier": "the cup"}),
+])
+def test_reverse_action(text, command, entities):
+    result = IntentEngine().parse(text)
+    assert result.intent == "reverse_action"
+    assert result.entities == entities
+    assert result.response == {"action": "route_command", "command": command}
+
+
+@pytest.mark.parametrize("text", [
+    "reverse left hand zero action", "reverse left hand first action for cup",
+    "in right hand reverse left hand action", "reverse left hand action number 100",
+])
+def test_ambiguous_reverse_action_is_rejected(text):
+    assert IntentEngine().parse(text).intent == "unknown"
+
+
 @pytest.mark.parametrize("text,intent,command", [
     ("highlight silver strips", "select_text", "highlight silver strips"),
     ("highlight from cup to table", "select_range", "highlight from cup to table"),

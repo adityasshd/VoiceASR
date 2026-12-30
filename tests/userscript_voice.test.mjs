@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
-const source = await readFile(new URL('../TargetJS.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../TargetJS.v1.1.6.js', import.meta.url), 'utf8');
 const first = source.indexOf('    class VoiceController {');
 const last = source.indexOf("    VoiceTrace.emit('READY'", first);
 assert.ok(first > 0 && last > first);
@@ -14,6 +14,92 @@ test('browser command normalization preserves repeated payload words after serve
   const ops = vm.runInNewContext(source.slice(start, end) + '\nVoiceCaptionOps;');
   assert.equal(ops.normalizeCommand('replace replace cup with very very small bowl'),
     'replace cup with very very small bowl');
+});
+
+const router = vm.runInNewContext(
+  source.slice(source.indexOf('    const CAPTION_ACTIONS = ['), source.indexOf('    const VoicePersonalMemory = (() => {')) +
+  source.slice(source.indexOf('    const VoiceCommandRouter = (() => {'), source.indexOf('    function localPrefGet(')) +
+  '\nVoiceCommandRouter;', {VOICE_DEBUG: false}
+);
+
+function reverse(caption, command = 'reverse left hand action', selection = null, mode = 'COMMAND') {
+  const history = [];
+  const bridge = {
+    mode, getCaptionText: () => caption, getSelection: () => selection,
+    status() {}, setMode(next) { this.mode = next; },
+    applyCaptionText(text) { history.push(caption); caption = text; return true; },
+    dictateText(text) { caption += text; return true; }
+  };
+  const ok = router.route(command, bridge, {serverCommand: true});
+  return {ok, caption, history};
+}
+
+test('action reversal pairs verbs and locations in both directions', () => {
+  for (const [a,b] of [
+    ['picks up the box from the ground', 'puts the box on the ground'],
+    ['picks up from ground', 'puts on ground'],
+    ['picks it up', 'puts it down'],
+    ['picks up the bag from the floor', 'puts the bag on the floor'],
+    ['picks up the red cup from the table', 'puts the red cup on the table'],
+    ['is picking up the cup from the shelf', 'is putting the cup on the shelf'],
+    ['takes the brush out of the bag', 'puts the brush into the bag'],
+    ['opens the lid', 'closes the lid'],
+    ['attaches the clip to the strap', 'detaches the clip from the strap'],
+    ['moves the box from the shelf to the table', 'moves the box from the table to the shelf'],
+    ['pulls up the zipper', 'pulls down the zipper'],
+  ]) {
+    for (const [before, after] of [[a,b], [b,a]]) {
+      const original = 'Left hand: The left hand '+before+'.\nRight hand: holds the bag.';
+      const result = reverse(original);
+      assert.equal(result.caption, original.replace(before,after), before);
+      assert.deepEqual(result.history, [original]);
+    }
+  }
+  const original = 'Left hand: pulls up the bag from the ground.';
+  const result = reverse(original);
+  assert.equal(result.caption, 'Left hand: puts the bag on the ground.');
+  assert.deepEqual(result.history, [original]);
+  assert.equal(reverse('Left hand: picks the bag up from the floor.').caption,
+    'Left hand: puts the bag on the floor.');
+});
+
+test('action reversal targets one action and keeps other clauses intact', () => {
+  const caption = 'Left hand: holds the cup. Right hand: opens the lid and picks up the cup from the table.';
+  const expected = caption.replace('picks up the cup from the table','puts the cup on the table');
+  for (const command of ['reverse right hand second action', 'reverse right hand action number 2',
+    'reverse right hand action for the cup']) {
+    assert.equal(reverse(caption,command).caption, expected);
+  }
+  const start = caption.indexOf('picks up');
+  assert.equal(reverse(caption,'reverse action',{start,end:start+8}).caption,expected);
+  assert.equal(reverse('Both hands: pick up the bag from the floor.', 'reverse both hands action').caption,
+    'Both hands: put the bag on the floor.');
+  assert.equal(reverse('Both hands: put the bag on the floor.', 'reverse both hands action').caption,
+    'Both hands: pick up the bag from the floor.');
+  const both = 'Left hand: opens the lid. Right hand: closes the door.';
+  const result = reverse(both, 'reverse each hand action');
+  assert.equal(result.caption, 'Left hand: closes the lid. Right hand: opens the door.');
+  assert.deepEqual(result.history, [both]);
+});
+
+test('ambiguous reversals never partially edit a caption', () => {
+  for (const [caption, command] of [
+    ['Left hand: picks up the cup and opens the lid.', 'reverse left hand action'],
+    ['Left hand: puts on a glove.', 'reverse left hand action'],
+    ['Left hand: pulls up the bag.', 'reverse left hand action'],
+    ['Left hand: picks up the bag carefully from the ground.', 'reverse left hand action'],
+    ['Left hand: picks up the bag from the ground with the other hand.', 'reverse left hand action'],
+    ['Left hand: holds the cup. Right hand: opens the lid.', 'reverse each hand action'],
+    ['Left hand: opens the lid. Right hand: opens the door.', 'reverse both hands action'],
+    ['Left hand: picks up the cup from the shelf.', 'reverse left hand action for the shelf'],
+    ['Left hand: picks up the cup from the shelf.', 'reverse action'],
+    ['Left hand: opens the lid. Left hand: opens the door.', 'reverse left hand action']
+  ]) {
+    const result = reverse(caption, command);
+    assert.equal(result.ok, false, caption);
+    assert.equal(result.caption, caption);
+    assert.deepEqual(result.history, []);
+  }
 });
 
 function harness({health, capturePromise} = {}) {
@@ -88,11 +174,41 @@ function harness({health, capturePromise} = {}) {
   function event(fields) {
     c._handleLocalEvent({context_id: c.localContextId, mode: c._localWsMode(), ...fields}, c.localSessionEpoch);
   }
-  return {c, Controller, advance, event, routed, inserted, statuses, sockets, capture, get sink() { return sink; }};
+  return {c, Controller, advance, event, routed, inserted, statuses, sockets, capture, document: context.document,
+    get sink() { return sink; }};
 }
 
 const final = (text, action = 'dictate') => ({type: 'final_result', transcript: text,
   response: {action, command: text}, recognizer: 'primary'});
+
+test('Auto resumes on return to the tab and an explicit stop prevents reopening', async () => {
+  const h = harness(), {c} = h;
+  await c.startContinuous();
+  h.document.hidden = true;
+  await c.handleVisibilityChange();
+  assert.equal(c.active, false);
+  assert.equal(h.sockets[0].readyState, 3);
+  h.document.hidden = false;
+  await c.handleVisibilityChange();
+  assert.equal(c.localReady, true);
+  assert.equal(h.sockets.length, 2);
+  await c.stop({silent: true});
+  await c.handleVisibilityChange();
+  assert.equal(c.active, false);
+});
+
+test('background and long dictation show hints without disabling Auto', async () => {
+  const h = harness(), {c} = h;
+  await c.startContinuous();
+  c.setMode('DICTATE');
+  h.event({type: 'speech_start'});
+  h.advance(5000);
+  assert.match(c.lastStatus, /Waiting for a pause/);
+  h.event({type: 'rejected', detail: 'speaker_mismatch', background_detected: true});
+  assert.match(c.lastStatus, /Background sound/);
+  assert.equal(c.listenType, 'continuous');
+  await c.stop({silent: true});
+});
 
 test('vocabulary uses the active caption, same-video clips and confirmed corrections for this user', () => {
   const {c} = harness();

@@ -6,7 +6,7 @@ COMMAND_TERMS = (
     "replace", "change", "fix", "update", "edit", "rewrite", "select", "highlight", "pick", "find",
     "delete", "remove", "cut", "drop", "add", "copy", "swap", "switch", "dictate", "append", "type",
     "literal", "spell", "before", "after", "with", "undo last", "clear all", "command mode",
-    "end dictation", "stop listening",
+    "end dictation", "stop listening", "reverse action",
 )
 ACTION_TERMS = (
     "hold", "holds", "holding", "pick up", "picks up", "put", "puts", "place", "places",
@@ -36,3 +36,5 @@ def merge_hotwords(*sources: str, limit: int = 1600) -> str:
 
 
 CORE_HOTWORDS = merge_hotwords(", ".join(COMMAND_TERMS), ", ".join(ACTION_TERMS))
+# Keep editing commands out of the caption prompt. Clip terms are added per request.
+DICTATION_HOTWORDS = "left hand, right hand, both hands, and, and then"

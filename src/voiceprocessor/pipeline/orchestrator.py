@@ -1,4 +1,5 @@
 from collections import deque
+from itertools import pairwise
 from time import perf_counter
 from typing import Any, Literal
 
@@ -18,13 +19,16 @@ from voiceprocessor.pipeline.interfaces import (
     TranscriptStream,
     VoiceDetector,
 )
-from voiceprocessor.pipeline.text import format_dictation
+from voiceprocessor.pipeline.stt import FasterWhisperSTT
+from voiceprocessor.pipeline.text import correct_dictation, format_dictation
 from voiceprocessor.pipeline.vad import WebRTCVAD
 from voiceprocessor.pipeline.volume import make_volume_gate
 from voiceprocessor.schemas import FinalResult, IntentResult, Metrics, SpeechContext
 
 Event = dict[str, Any]
 MAX_FAST_COMMAND_VOICED_MS = 1600
+_SPEAKER_WINDOW_FRAMES = 2 * SAMPLE_RATE // FRAME_SAMPLES
+_SPEAKER_STEP_FRAMES = _SPEAKER_WINDOW_FRAMES // 2
 _FAST_STRUCTURAL_INTENTS = frozenset(
     {
         "select_hand",
@@ -132,6 +136,8 @@ class StreamSession:
     ) -> None:
         if context_id is not None and context_id != self.context_id:
             # A new clip, selection or explicit cancellation invalidates pending audio.
+            if self.volume_gate is not None:
+                self.volume_gate.clear_background()
             self._reset()
             self.preroll.clear()
             self.saw_terminal = False
@@ -156,10 +162,9 @@ class StreamSession:
         self.frames: list[Audio] = []
         self.raw_frames: list[Audio] = []
         self.voiced: list[Audio] = []
-        self._first_speech_frame: int | None = None
-        self._last_speech_frame: int | None = None
         self._speech_frames: list[int] = []
         self.speaker_checks: list[Event] = []
+        self._next_window_frame = 0
         self.voiced_ms = 0
         self.duration_ms = 0
         self.silence_ms = 0
@@ -183,10 +188,8 @@ class StreamSession:
         self.gated_audio_ms = 0
 
     def _speaker_audio(self) -> Audio:
-        if self._first_speech_frame is not None and self._last_speech_frame is not None:
-            start_frame = max(0, self._first_speech_frame - 5)
-            return np.concatenate(self.raw_frames[start_frame : self._last_speech_frame + 1])
-        return np.concatenate(self.voiced)
+        start_frame = max(0, self._speech_frames[0] - 5)
+        return np.concatenate(self.raw_frames[start_frame : self._speech_frames[-1] + 1])
 
     def _effective_threshold(self) -> float:
         # Duration and a previous match do not establish who spoke this time.
@@ -209,36 +212,96 @@ class StreamSession:
             check["competitor_won"] = self.last_competitor_won
         return check
 
-    def _verify_utterance(self) -> tuple[bool, float]:
-        audio = self._speaker_audio()
-        window = 2 * SAMPLE_RATE
-        last_start = max(0, len(audio) - window)
-        starts = sorted(set([*range(0, last_start, SAMPLE_RATE), last_start]))
-        first_frame = max(0, (self._first_speech_frame or 0) - 5)
-        # Avoid interpreting a long pause as a voice mismatch. Keep each
-        # qualifying window contiguous; never splice or repeat voiced frames.
-        minimum_frames = min(40, len(self._speech_frames))
-        for start in starts:
-            end = min(len(audio), start + window)
-            speech_frames = sum(
-                start <= (index - first_frame) * FRAME_SAMPLES < end for index in self._speech_frames
-            )
-            # Retain the original tail check even when a long pause leaves
-            # little voiced audio there; a late voice must not bypass it.
-            if speech_frames < minimum_frames and start != last_start:
+    def _verify_paused_dictation(self, first_frame: int) -> bool | None:
+        """Check speech left unverified by pause-heavy windows, one phrase at a time."""
+        failed = [check for check in self.speaker_checks if not check["matched"]]
+        if len(failed) > 1 or any(
+            check.get("competitor_won") or check["speech_ms"] > 1200 for check in failed
+        ):
+            return None
+
+        # Use the same 100 ms pre-roll as enrollment. Never include speech from
+        # across a pause to make a short ending resemble the preceding speaker.
+        phrases: list[list[int]] = []
+        for index in self._speech_frames:
+            if not phrases or index - phrases[-1][-1] > 30:  # at least 600 ms of silence
+                phrases.append([])
+            phrases[-1].append(index)
+        if len(phrases) < 2:
+            return None
+
+        covered: set[int] = set()
+        for check in self.speaker_checks:
+            if check["matched"]:
+                covered.update(
+                    range(first_frame + check["start_ms"] // 20, first_frame + check["end_ms"] // 20)
+                )
+        if failed:
+            # An unrelated gap elsewhere must never override a failed window.
+            left = first_frame + failed[0]["start_ms"] // 20
+            right = first_frame + failed[0]["end_ms"] // 20
+            if not any(a[-1] + 1 < right and b[0] > left for a, b in pairwise(phrases)):
+                return None
+            if not any(left <= i < right and i not in covered for i in self._speech_frames):
+                return None
+        retries: list[tuple[int, int, int]] = []
+        for phrase in phrases:
+            missing = [index for index in phrase if index not in covered]
+            if not missing:
                 continue
-            matched, similarity = self._verify(audio[start:end])
-            self.speaker_checks.append(
-                self._window_check_record(start // 16, end // 16, speech_frames * 20, matched, similarity)
+            # Keep each independent check bounded to two seconds. If we cannot
+            # cover the missing speech, do not use another phrase to accept it.
+            start = max(phrase[0] - 5, 0, missing[-1] + 1 - 100)
+            end = min(phrase[-1] + 1, start + 100)
+            speech_ms = sum(start <= index < end for index in phrase) * 20
+            if start > missing[0] or speech_ms < self.settings.min_speech_ms:
+                return None
+            retries.append((start, end, speech_ms))
+        if not 1 <= len(retries) <= 3:
+            return None
+
+        for start, end, speech_ms in retries:
+            matched, similarity = self._verify(np.concatenate(self.raw_frames[start:end]))
+            check = self._window_check_record(
+                (start - first_frame) * 20, (end - first_frame) * 20, speech_ms, matched, similarity
             )
-        if not self.speaker_checks:
-            # Sparse speech separated by long pauses still requires verification.
-            matched, similarity = self._verify(audio)
-            self.speaker_checks.append(
-                self._window_check_record(0, len(audio) // 16, self.voiced_ms, matched, similarity)
-            )
+            check["kind"] = "pause_recheck"
+            self.speaker_checks.append(check)
+            if not matched:
+                return False
+        return True
+
+    def _check_window(self, first_frame: int, start: int, end: int, *, tail: bool = False) -> None:
+        speech_frames = sum(first_frame + start <= i < first_frame + end for i in self._speech_frames)
+        if not tail and speech_frames < min(40, len(self._speech_frames)):
+            return
+        audio = np.concatenate(self.raw_frames[first_frame + start:first_frame + end])
+        matched, similarity = self._verify(audio)
+        self.speaker_checks.append(
+            self._window_check_record(start * 20, end * 20, speech_frames * 20, matched, similarity)
+        )
+
+    def _check_completed_windows(self) -> None:
+        # Once speech continues past a two-second window, its samples and
+        # speech count are fixed. Leave the overlapping tail for the endpoint.
+        first_frame = max(0, self._speech_frames[0] - 5)
+        length = self._speech_frames[-1] + 1 - first_frame
+        while self._next_window_frame + _SPEAKER_WINDOW_FRAMES < length:
+            start = self._next_window_frame
+            self._check_window(first_frame, start, start + _SPEAKER_WINDOW_FRAMES)
+            self._next_window_frame += _SPEAKER_STEP_FRAMES
+
+    def _verify_utterance(self) -> tuple[bool, float]:
+        first_frame = max(0, self._speech_frames[0] - 5)
+        end = self._speech_frames[-1] + 1 - first_frame
+        self._check_completed_windows()
+        self._check_window(first_frame, max(0, end - _SPEAKER_WINDOW_FRAMES), end, tail=True)
+        matched = all(check["matched"] for check in self.speaker_checks)
+        rechecked = self._verify_paused_dictation(first_frame) if self.mode == "dictation" else None
         self.last_similarity = min(check["similarity"] for check in self.speaker_checks)
-        if all(check["matched"] for check in self.speaker_checks):
+        if rechecked is not None:
+            return rechecked, self.last_similarity
+        if matched:
             return True, self.last_similarity
         # In longer multi-window utterances (>= 3 windows), a single interior sparse-pause
         # window can dip modestly without a speaker change or competitor winning. Confirm
@@ -258,7 +321,7 @@ class StreamSession:
                 for idx, check in enumerate(self.speaker_checks)
             )
             if boundary_ok and only_sparse_interior_dips and passed / len(self.speaker_checks) >= 0.6:
-                whole_audio = np.concatenate(self.voiced) if self.voiced else audio
+                whole_audio = np.concatenate(self.voiced)
                 if len(whole_audio) >= SAMPLE_RATE // 2:
                     whole_matched, _ = self._verify(whole_audio)
                     if whole_matched:
@@ -321,12 +384,11 @@ class StreamSession:
             self.raw_frames.append(audio)
             self.frames.append(clean)
             if speech:
-                if self._first_speech_frame is None:
-                    self._first_speech_frame = frame_index
-                self._last_speech_frame = frame_index
                 self._speech_frames.append(frame_index)
                 self.voiced.append(clean)
                 self.voiced_ms += 20
+                if self.reference_prototypes and self.mode == "dictation":
+                    self._check_completed_windows()
             if (
                 self.reference_prototypes
                 and not self.early_attempted
@@ -380,6 +442,10 @@ class StreamSession:
         hangover = (
             self.settings.dictation_hangover_ms if self.mode == "dictation" else self.settings.hangover_ms
         )
+        if self._sustained_background():
+            events.append({**self._reject(self.last_similarity, "speaker_mismatch"), "background_detected": True})
+            self._reset()
+            return events
         if self.endpointing == "manual" and self.duration_ms >= self.settings.max_utterance_seconds * 1000:
             event = self._reject(detail="utterance_too_long")
             self._reset()
@@ -390,6 +456,31 @@ class StreamSession:
         ):
             events.extend(self.finish())
         return events
+
+    def _sustained_background(self) -> bool:
+        # A weak first syllable alone cannot trigger a reset. Confirm against
+        # a recent window before adapting to sustained non-target audio.
+        if (
+            self.endpointing != "auto" or self.mode != "dictation" or self.volume_gate is None
+            or not self.early_attempted or self.early_checked or self.duration_ms < 2000
+            or self.voiced_ms < 1200 or self.silence_ms or self.voiced_ms % 400
+            or self.last_similarity is None or self.last_similarity >= self.settings.speaker_margin_floor
+        ):
+            return False
+        start = len(self.raw_frames) - 100
+        speech_ms = sum(i >= start for i in self._speech_frames) * 20
+        if speech_ms < 800:
+            return False
+        frames = self.raw_frames[start:]
+        matched, similarity = self._verify(np.concatenate(frames))
+        if matched or similarity >= self.settings.speaker_margin_floor:
+            return False
+        self.volume_gate.set_background(frames)
+        offset = max(0, self._speech_frames[0] - 5)
+        self.speaker_checks.append(self._window_check_record(
+            (start - offset) * 20, (len(self.raw_frames) - offset) * 20, speech_ms, matched, similarity,
+        ))
+        return True
 
     def _verify(self, audio: Audio) -> tuple[bool, float]:
         if self.encoder is None or not self.reference_prototypes:
@@ -509,11 +600,11 @@ class StreamSession:
             start = perf_counter()
             fast_intent: IntentResult | None = None
             transcript = ""
-            has_context = bool(self.vocabulary.hotwords())
+            hotwords = self.vocabulary.hotwords()
             if (
                 self.mode == "command"
                 and self.fast_stt is not None
-                and (not has_context or self.settings.fast_command_with_context)
+                and (not hotwords or self.settings.fast_command_with_context)
                 and self.voiced_ms <= MAX_FAST_COMMAND_VOICED_MS
                 and (
                     self.fast_streaming_backend is None
@@ -538,7 +629,7 @@ class StreamSession:
                     if _is_fast_command(
                         candidate_intent,
                         allow_structured=allow_structured,
-                        allow_field_edit=not has_context,
+                        allow_field_edit=not hotwords,
                     ):
                         transcript = fast_raw.strip()
                         fast_intent = candidate_intent
@@ -550,8 +641,10 @@ class StreamSession:
                     transcript = self.transcript_stream.finish()
                 else:
                     audio = np.concatenate(self.frames)
-                    if isinstance(self.stt, ContextualTranscriber):
-                        transcript = self.stt.transcribe_with_context(audio, self.vocabulary.hotwords())
+                    if self.mode == "dictation" and isinstance(self.stt, FasterWhisperSTT):
+                        transcript = self.stt.transcribe_dictation(audio, hotwords)
+                    elif isinstance(self.stt, ContextualTranscriber):
+                        transcript = self.stt.transcribe_with_context(audio, hotwords)
                     else:
                         transcript = self.stt.transcribe(audio)
             self.metrics.stt_ms += (perf_counter() - start) * 1000
@@ -561,6 +654,7 @@ class StreamSession:
             start = perf_counter()
             if self.mode == "dictation":
                 text = format_dictation(transcript, auto_commas=self.settings.dictation_auto_commas)
+                text = correct_dictation(text, self.vocabulary.active)
                 if not text.strip():
                     events.append(self._reject(self.last_similarity, detail="no_transcript"))
                     return events

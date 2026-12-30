@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 
 from voiceprocessor.pipeline.interfaces import Audio
-from voiceprocessor.pipeline.vocabulary import CORE_HOTWORDS, merge_hotwords
+from voiceprocessor.pipeline.vocabulary import CORE_HOTWORDS, DICTATION_HOTWORDS, merge_hotwords
 
 
 class SherpaStreamingSTT:
@@ -153,11 +153,17 @@ class FasterWhisperSTT:
         return self.transcribe_with_context(audio, "")
 
     def transcribe_with_context(self, audio: Audio, hotwords: str) -> str:
+        return self._decode(audio, hotwords, CORE_HOTWORDS)
+
+    def transcribe_dictation(self, audio: Audio, hotwords: str) -> str:
+        return self._decode(audio, hotwords, DICTATION_HOTWORDS)
+
+    def _decode(self, audio: Audio, hotwords: str, vocabulary: str) -> str:
         with self._lock:
             self._active += 1
             self._peak = max(self._peak, self._active)
         try:
-            return self._transcribe(audio, hotwords)
+            return self._transcribe(audio, merge_hotwords(hotwords, vocabulary, self.hotwords))
         finally:
             with self._lock:
                 self._active -= 1
@@ -174,7 +180,7 @@ class FasterWhisperSTT:
             beam_size=self.beam_size,
             best_of=1,
             temperature=self.temperature,
-            hotwords=merge_hotwords(hotwords, CORE_HOTWORDS, self.hotwords) or None,
+            hotwords=hotwords or None,
             initial_prompt=self.initial_prompt or None,
             vad_filter=False,
             condition_on_previous_text=False,

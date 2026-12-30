@@ -39,6 +39,7 @@ class AudioStream:
     async def emit(self, event: Event) -> None:
         if "metrics" in event:
             event["metrics"]["buffered_audio_ms"] = self.queued_samples / 16
+            self.runtime.count_dictation(event)
         async with self.send_lock:
             await asyncio.wait_for(self.websocket.send_json(event), timeout=5)
 
