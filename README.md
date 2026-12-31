@@ -12,11 +12,17 @@ The optional sherpa backend supports partial transcripts.
 
 ## Run on Windows
 
+Run `setup.bat` once while online. It installs uv through WinGet if needed,
+prepares Python 3.12, and downloads the default speech models. Run `run.bat`
+each time you start the service. Keep its window open and press Ctrl+C to stop.
+
+To set up and start the service manually in PowerShell, use these commands.
+
 ```powershell
-uv sync --locked
+uv sync --locked --inexact --python 3.12
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-uv run scripts/prepare_models.py
-uv run voiceprocessor
+uv run --no-sync scripts/prepare_models.py --whisper base.en --moonshine
+.\.venv\Scripts\voiceprocessor.exe
 ```
 
 Open **http://127.0.0.1:8001/test** for the built-in voice lab. Existing `.env`
@@ -58,6 +64,14 @@ service together. Voice protocol v2 adds clip/mode context IDs and manual PTT
 endpoints. The script captures PCM and applies the server's returned commands;
 speech recognition runs entirely in Python. If the service is offline or outdated,
 the script shows an error and leaves the microphone stopped.
+
+**Optional practice.** Install `TargetJS.tutorial.user.js` as a second
+Tampermonkey script alongside `TargetJS.v1.1.6.js`. Reload the labeling
+workspace and click **Tutorial** in the toolbar or Cmds panel, use the
+Tampermonkey menu, or say `start tutorial`. The 14 lessons open on demand.
+The **Try** buttons work without a microphone. Spoken practice uses the
+same VoiceProcessor connection as the main script. Disable the companion
+and reload to remove the tutorial controls.
 
 One-shot caption replacements remain pending through speech and inference until
 completed or cancelled. PTT waits for the server's flush acknowledgement; Stop

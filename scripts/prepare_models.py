@@ -12,6 +12,7 @@ SPEAKER_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-r
 SILERO_VAD = "silero_vad_v5.onnx"
 SILERO_VAD_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + SILERO_VAD
 STREAMING_MODEL = "sherpa-onnx-streaming-zipformer-en-2023-06-26"
+MOONSHINE_MODEL = "sherpa-onnx-moonshine-base-en-int8"
 
 
 def main() -> None:
@@ -19,6 +20,7 @@ def main() -> None:
     parser.add_argument("--directory", type=Path, default=Path("models"))
     parser.add_argument("--backend", choices=["sherpa", "faster-whisper", "all"])
     parser.add_argument("--whisper", choices=["tiny.en", "base.en", "tiny", "base"])
+    parser.add_argument("--moonshine", action="store_true", help="Also prepare the fast command model")
     parser.add_argument("--stt-only", action="store_true", help="Skip speaker model; for the standalone tuner")
     parser.add_argument(
         "--small-streaming", action="store_true", help="Use the older 20M model for comparison"
@@ -72,19 +74,27 @@ def main() -> None:
     if backend in ("faster-whisper", "all"):
         name = args.whisper or "tiny.en"
         destination = args.directory / f"whisper-{name}"
-        snapshot_download(
-            f"Systran/faster-whisper-{name}",
-            local_dir=destination,
-            allow_patterns=[
-                "config.json",
-                "model.bin",
-                "tokenizer.json",
-                "vocabulary.*",
-                "preprocessor_config.json",
-            ],
-            max_workers=2,
-        )
+        required = ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"]
+        if not all((destination / filename).is_file() for filename in required):
+            snapshot_download(
+                f"Systran/faster-whisper-{name}",
+                local_dir=destination,
+                allow_patterns=[*required, "vocabulary.*", "preprocessor_config.json"],
+                max_workers=2,
+            )
         paths["whisper_model"] = str(destination)
+    if args.moonshine:
+        from voiceprocessor.pipeline.stt import MoonshineSTT
+
+        destination = args.directory / MOONSHINE_MODEL
+        if not MoonshineSTT.available(destination):
+            snapshot_download(
+                f"csukuangfj/{MOONSHINE_MODEL}",
+                local_dir=destination,
+                allow_patterns=[*MoonshineSTT.files, "LICENSE"],
+                max_workers=2,
+            )
+        paths["moonshine_model"] = str(destination)
     print(json.dumps(paths, indent=2))
     print("Models prepared. Runtime will load only these local files. Set .env paths if customized.")
 
