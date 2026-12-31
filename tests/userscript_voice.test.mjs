@@ -19,8 +19,71 @@ test('browser command normalization preserves repeated payload words after serve
 const router = vm.runInNewContext(
   source.slice(source.indexOf('    const CAPTION_ACTIONS = ['), source.indexOf('    const VoicePersonalMemory = (() => {')) +
   source.slice(source.indexOf('    const VoiceCommandRouter = (() => {'), source.indexOf('    function localPrefGet(')) +
-  '\nVoiceCommandRouter;', {VOICE_DEBUG: false}
+  '\nVoiceCommandRouter;', {VOICE_DEBUG: false, practice: null}
 );
+
+test('reversal shortcuts respect text input, saved bindings and the current action', () => {
+  const bindings = source.slice(source.indexOf('    const SHORTCUT_STORAGE ='), source.indexOf('    const FULLSCREEN_KEY ='));
+  const edits = source.slice(source.indexOf('    const CAPTION_ACTIONS = ['), source.indexOf('    const VoicePersonalMemory = (() => {'));
+  const handlers = source.slice(source.indexOf('        action(name) {'), source.indexOf('        destroy() {'));
+  let saved = {};
+  const field = {isConnected: true, value: 'Left hand: picks up the cup from the table.',
+    closest: selector => selector.startsWith('textarea') ? field : null};
+  let selection = null;
+  const voiceController = {
+    getCaptionText: () => field.value, getSelection: () => selection,
+    status() {}, invalidateVoiceInput() {},
+    applyCaptionText(text, {caret}) {
+      field.value = text;
+      selection = {start: caret, end: caret};
+      return true;
+    }
+  };
+  const {Annotator, shortcutAction, loadBindings} = vm.runInNewContext(
+    bindings + edits + 'class Annotator {' + handlers + '}\n({Annotator, shortcutAction, loadBindings});',
+    {storage: () => JSON.stringify(saved), voiceController, VOICE_DEBUG: false, practice: null,
+      document: {querySelectorAll: () => []}}
+  );
+  const app = Object.assign(new Annotator(), {
+    root: {isConnected: true, getClientRects: () => [1]}, ui: {dataset: {}},
+    typingAssist: {contains: () => false}, panel: {contains: () => false},
+    current: () => ({editable: true}), description: () => field,
+    message() {}
+  });
+  const press = (typing, altKey = false, repeat = false) => {
+    const event = {key: 'r', code: 'KeyR', altKey, repeat, target: typing ? field : {},
+      preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() {}};
+    app.onKey(event);
+    return event.defaultPrevented;
+  };
+  assert.equal(press(true), undefined);
+  assert.equal(press(false), true);
+  press(false, false, true);
+  assert.equal(field.value, 'Left hand: puts the cup on the table.');
+  assert.equal(press(true, true), true);
+  assert.equal(field.value, 'Left hand: picks up the cup from the table.');
+  field.value = 'Left hand: opens the lid. Right hand: closes the door.';
+  selection = null;
+  press(false);
+  assert.equal(field.value, 'Left hand: opens the lid. Right hand: closes the door.');
+  const start = field.value.indexOf('closes');
+  selection = {start, end: start + 6};
+  press(true, true);
+  assert.equal(field.value, 'Left hand: opens the lid. Right hand: opens the door.');
+  app.overlayInput = field;
+  press(true, true);
+  assert.equal(field.value, 'Left hand: opens the lid. Right hand: closes the door.');
+  field.readOnly = true;
+  press(true, true);
+  assert.equal(field.value, 'Left hand: opens the lid. Right hand: closes the door.');
+  assert.equal(shortcutAction('X', false), 'swap-hands');
+  saved = {'workspace:play': 'R', 'typing:save': 'Alt+R'};
+  const migrated = loadBindings();
+  assert.equal(migrated['workspace:play'], 'R');
+  assert.equal(migrated['typing:save'], 'Alt+R');
+  assert.notEqual(migrated['workspace:reverse-action'], 'R');
+  assert.notEqual(migrated['typing:reverse-action'], 'Alt+R');
+});
 
 function reverse(caption, command = 'reverse left hand action', selection = null, mode = 'COMMAND') {
   const history = [];
@@ -37,7 +100,9 @@ function reverse(caption, command = 'reverse left hand action', selection = null
 test('action reversal pairs verbs and locations in both directions', () => {
   for (const [a,b] of [
     ['picks up the box from the ground', 'puts the box on the ground'],
-    ['picks up from ground', 'puts on ground'],
+    ['picks up from ground', 'places on ground'],
+    ['picks up from the table', 'places on the table'],
+    ['is picking up from the shelf', 'is placing on the shelf'],
     ['picks it up', 'puts it down'],
     ['picks up the bag from the floor', 'puts the bag on the floor'],
     ['picks up the red cup from the table', 'puts the red cup on the table'],
@@ -61,6 +126,44 @@ test('action reversal pairs verbs and locations in both directions', () => {
   assert.deepEqual(result.history, [original]);
   assert.equal(reverse('Left hand: picks the bag up from the floor.').caption,
     'Left hand: puts the bag on the floor.');
+});
+
+test('changing pickup and placement actions updates the location preposition', () => {
+  for (const [before, command, after] of [
+    ['picks up from the table', 'change left hand action to place on', 'places on the table'],
+    ['picks up from the table', 'change left hand action to place', 'places on the table'],
+    ['places on the table', 'change action in left hand from place on to pick up', 'picks up from the table'],
+    ['puts on the table', 'change left hand action to pick up', 'picks up from the table'],
+    ['picks the cup up from the table', 'change left hand action to place on', 'places the cup on the table'],
+    ['places the cup on the table', 'change left hand action to pick up', 'picks up the cup from the table'],
+  ]) {
+    const caption = 'Left hand: ' + before + '. Right hand: holds the bag.';
+    const result = reverse(caption, command);
+    assert.equal(result.caption, caption.replace(before, after));
+    assert.deepEqual(result.history, [caption]);
+  }
+});
+
+test('short pickup changes update the preposition and require an unambiguous target', () => {
+  const caption = 'Left hand: picks up from the table. Right hand: holds the cup.';
+  const expected = 'Left hand: places on the table. Right hand: holds the cup.';
+  for (const command of ['change picks up to places on', 'replace picks up with places on',
+    'change action from picks up to places on', 'change action to places on',
+    'change picks up to places on the table', 'change left hand action to places on the table',
+    'change left hand action from picks up from the table to places on the table',
+    'change left hand action from picks up to places on']) {
+    const result = reverse(caption, command);
+    assert.equal(result.caption, expected, command);
+    assert.deepEqual(result.history, [caption]);
+  }
+  assert.equal(reverse(expected, 'change places on to picks up').caption, caption);
+  assert.deepEqual(reverse(caption, 'change picks up to places on the shelf').history, []);
+  const both = 'Left hand: picks up from the table. Right hand: picks up from the shelf.';
+  const command = 'change picks up to places on';
+  assert.deepEqual(reverse(both, command).history, []);
+  const start = both.lastIndexOf('picks up');
+  assert.equal(reverse(both, command, {start, end: start + 8}).caption,
+    'Left hand: picks up from the table. Right hand: places on the shelf.');
 });
 
 test('action reversal targets one action and keeps other clauses intact', () => {
@@ -102,7 +205,7 @@ test('ambiguous reversals never partially edit a caption', () => {
   }
 });
 
-function harness({health, capturePromise} = {}) {
+function harness({health, capturePromise, practice = null} = {}) {
   let now = 100000, serial = 0, sink;
   const timers = new Map(), sockets = [], routed = [], inserted = [], statuses = [];
   const capture = {stopped: false, setSink(next) { sink = next; }, async stop() { this.stopped = true; }};
@@ -136,7 +239,7 @@ function harness({health, capturePromise} = {}) {
     session: () => null, localPrefGet: (_, fallback) => fallback, localPrefSet() {}, storedName: () => '',
     VoicePersonalMemory: {Store: class {}, Learner: class {clear() {} flush() {}}},
     VoiceVolumeGuard: Guard, VoiceTrace: {emit() {}, state() { return {}; }},
-    tutorialManager: {active: false}, WebSocket: Socket,
+    practice, WebSocket: Socket,
     VOICE_DEBUG: false, VOICE_AUTO_SESSION_KEY: 'auto', VOICE_LOCAL_USER_KEY: 'user', VOICE_LOCAL_FILTER_KEY: 'filter',
     VOICE_PERSONAL_LEARNING: false,
     VOICE_LOCAL_PROTOCOL_VERSION: 2, VOICE_LOCAL_WS_URL: 'ws://localhost/ws/stream',
@@ -180,6 +283,23 @@ function harness({health, capturePromise} = {}) {
 
 const final = (text, action = 'dictate') => ({type: 'final_result', transcript: text,
   response: {action, command: text}, recognizer: 'primary'});
+
+test('practice receives voice results and late results cannot escape into live captions', () => {
+  const heard = [];
+  const practice = {active: true, getSandboxMode: () => 'COMMAND', getSandboxCaption: () => 'Left hand: opens the lid.',
+    onVoiceUtterance: event => heard.push(event.text)};
+  const h = harness({practice});
+  const context_id = h.c.localContextId;
+  h.event(final('next clip', 'route_command'));
+  assert.deepEqual(heard, ['next clip']);
+  assert.deepEqual(h.routed, []);
+  practice.active = false;
+  h.c.invalidateVoiceInput();
+  h.event({...final('next clip', 'route_command'), context_id});
+  assert.deepEqual(h.routed, []);
+  h.event(final('previous clip', 'route_command'));
+  assert.deepEqual(h.routed, ['previous clip']);
+});
 
 test('Auto resumes on return to the tab and an explicit stop prevents reopening', async () => {
   const h = harness(), {c} = h;

@@ -14,7 +14,7 @@ _ACTIONS = {word.split()[0] for word in ACTION_TERMS if word.split()[0].endswith
     "removes", "brings", "keeps", "aligns", "presses", "passes", "carries",
     "repositions", "attaches", "detaches", "supports", "rests",
 }
-_COLORS = set("black blue brown gold green grey gray orange pink purple red silver white yellow".split())
+_COLORS = set("beige black blue brown gold green grey gray orange pink purple red silver white yellow".split())
 _PROTECTED = set(
     "and end then hand hands left right both the this that these those one two three four five "
     "with from into onto over under near next before after above below while where there their "

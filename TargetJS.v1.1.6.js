@@ -2,7 +2,7 @@
 // @name         Labour Voice annotation script
 // @namespace    labour-keyboard
 // @version      1.1.6
-// @description  Keyboard-first clip review, fixed-speed looping, in-video caption editing, push-to-talk/auto voice assistant, and interactive game tutorial.
+// @description  Keyboard-first clip review, fixed-speed looping, in-video caption editing and push-to-talk/auto voice assistant.
 // @match        http://120.79.192.226/workspace/label*
 // @match        http://120.79.192.226/tasks/assigned*
 // @grant        GM_xmlhttpRequest
@@ -53,16 +53,10 @@
         { label: 'Normal', db: -12 },
         { label: 'Off', db: null },
     ];
-    // Interactive Game Tutorial config:
-    // Automatically runs once per PC the first time an annotator opens the workspace,
-    // then stays OFF until you increment TUTORIAL_REVISION (e.g. 1 -> 2) in a future version
-    // or someone clicks the "Tutorial" button in the toolbar.
-    const TUTORIAL_REVISION = 1;
-    const TUTORIAL_AUTO_RUN = true;
-    const TUTORIAL_STORAGE_KEY = 'labour.voice.tutorial.completedRev.v1';
     const STYLE_ID = 'labour-annotator-overlay-style';
     const nativeSetValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
     let workspace;
+    let practice = null;
     let syncFrame;
 
     if (document.getElementById(STYLE_ID)) return;
@@ -414,336 +408,6 @@
         .labour-annotator-ui[data-voice-loud="true"] .la-voice-dot {
             background: #ef4444 !important;
         }
-        /* --- Interactive Game Tutorial Mode (v1.0) --- */
-        .la-tut-root {
-            position: fixed; inset: 0; z-index: 2147483640;
-            pointer-events: auto; font: 500 13px/1.45 system-ui, -apple-system, sans-serif;
-            color: #f8fafc;
-        }
-        .la-tut-root[hidden] { display: none !important; }
-        .la-tut-backdrop {
-            position: fixed; inset: 0;
-            background: radial-gradient(circle at 50% 42%, rgb(15 23 42 / 72%), rgb(2 6 23 / 88%));
-            backdrop-filter: blur(3px);
-        }
-        .la-tut-spotlight {
-            position: fixed; z-index: 2147483641; pointer-events: none;
-            border-radius: 10px; border: 2px solid #38bdf8;
-            box-shadow: 0 0 0 4px rgb(56 189 248 / 28%), 0 0 26px rgb(56 189 248 / 75%);
-            animation: la-tut-glow 1.5s ease-in-out infinite;
-            transition: top 220ms ease, left 220ms ease, width 220ms ease, height 220ms ease;
-        }
-        .la-tut-spotlight[hidden] { display: none !important; }
-        .la-tut-spotlight-tag {
-            position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-            padding: 2px 9px; border-radius: 999px; white-space: nowrap;
-            background: #0284c7; color: #fff; font: 700 11px/1.3 system-ui, sans-serif;
-            box-shadow: 0 4px 12px rgb(0 0 0 / 45%);
-        }
-        @keyframes la-tut-glow {
-            0%, 100% { box-shadow: 0 0 0 3px rgb(56 189 248 / 28%), 0 0 18px rgb(56 189 248 / 65%); }
-            50% { box-shadow: 0 0 0 7px rgb(56 189 248 / 42%), 0 0 32px rgb(56 189 248 / 95%); }
-        }
-        .la-tut-card {
-            position: fixed; z-index: 2147483642;
-            left: 50%; top: 52%; transform: translate(-50%, -50%);
-            width: min(740px, calc(100vw - 24px)); max-height: calc(100vh - 36px);
-            display: flex; flex-direction: column; overflow: hidden;
-            border-radius: 16px; border: 1px solid rgb(56 189 248 / 45%);
-            background: linear-gradient(165deg, #0f172a 0%, #111827 58%, #0b1324 100%);
-            box-shadow: 0 24px 64px rgb(0 0 0 / 72%), inset 0 1px 0 rgb(255 255 255 / 8%);
-        }
-        .la-tut-top {
-            display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-            padding: 11px 15px; border-bottom: 1px solid rgb(148 163 184 / 18%);
-            background: rgb(15 23 42 / 92%);
-        }
-        .la-tut-level-pill {
-            padding: 3px 10px; border-radius: 999px;
-            background: linear-gradient(90deg, #0284c7, #6366f1);
-            color: #fff; font: 800 11px/1.3 system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase;
-        }
-        .la-tut-xp-wrap {
-            flex: 1 1 160px; display: flex; align-items: center; gap: 8px; min-width: 150px;
-        }
-        .la-tut-xp-bar {
-            flex: 1; height: 8px; border-radius: 999px; overflow: hidden;
-            background: rgb(51 65 85 / 85%); border: 1px solid rgb(148 163 184 / 22%);
-        }
-        .la-tut-xp-fill {
-            height: 100%; width: 0%; border-radius: 999px;
-            background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
-            transition: width 320ms cubic-bezier(.22, 1, .36, 1);
-        }
-        .la-tut-xp-label {
-            font: 700 11.5px/1 system-ui, sans-serif; color: #fde68a; white-space: nowrap;
-            font-variant-numeric: tabular-nums;
-        }
-        .la-tut-streak {
-            padding: 2px 8px; border-radius: 999px; font: 700 11px/1.3 system-ui, sans-serif;
-            background: rgb(245 158 11 / 18%); border: 1px solid rgb(251 191 36 / 45%); color: #fde68a;
-        }
-        .la-tut-close {
-            margin-left: auto; width: 28px; height: 28px; border-radius: 8px;
-            border: 1px solid #475569; background: #1e293b; color: #e2e8f0;
-            font: 700 16px/1 system-ui, sans-serif; cursor: pointer;
-        }
-        .la-tut-close:hover { background: #334155; color: #fff; }
-        .la-tut-map {
-            display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
-            padding: 8px 14px; background: rgb(2 6 23 / 42%);
-            border-bottom: 1px solid rgb(148 163 184 / 12%);
-        }
-        .la-tut-node {
-            width: 24px; height: 24px; border-radius: 999px; padding: 0;
-            display: inline-flex; align-items: center; justify-content: center;
-            border: 1px solid #475569; background: #1e293b; color: #94a3b8;
-            font: 700 11px/1 system-ui, sans-serif; cursor: pointer;
-            transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
-        }
-        .la-tut-node:hover { transform: scale(1.1); border-color: #7dd3fc; color: #fff; }
-        .la-tut-node[data-state="active"] {
-            background: #0284c7; border-color: #7dd3fc; color: #fff;
-            box-shadow: 0 0 12px rgb(56 189 248 / 65%); transform: scale(1.12);
-        }
-        .la-tut-node[data-core="true"] {
-            border-color: #fbbf24; color: #fde68a;
-        }
-        .la-tut-node[data-state="done"] {
-            background: #059669; border-color: #34d399; color: #ecfdf5;
-        }
-        .la-tut-core-pill {
-            padding: 3px 9px; border-radius: 999px;
-            background: rgb(245 158 11 / 20%); border: 1px solid #fbbf24;
-            color: #fde68a; font: 800 10.5px/1.3 system-ui, sans-serif;
-            letter-spacing: .04em; text-transform: uppercase;
-        }
-        .la-tut-body {
-            padding: 14px 18px 12px; overflow-y: auto; flex: 1; min-height: 0;
-            display: flex; flex-direction: column; gap: 11px;
-        }
-        .la-tut-hero {
-            display: flex; align-items: flex-start; gap: 12px;
-        }
-        .la-tut-icon {
-            width: 44px; height: 44px; border-radius: 12px; flex: 0 0 auto;
-            display: inline-flex; align-items: center; justify-content: center;
-            font-size: 22px; background: rgb(56 189 248 / 14%);
-            border: 1px solid rgb(56 189 248 / 38%);
-        }
-        .la-tut-hero h2 {
-            margin: 0 0 3px; font: 800 17px/1.25 system-ui, sans-serif; color: #f8fafc;
-        }
-        .la-tut-hero p {
-            margin: 0; font-size: 13px; color: #cbd5e1;
-        }
-        .la-tut-cards {
-            display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 7px;
-        }
-        .la-tut-mini {
-            padding: 7px 9px; border-radius: 9px; display: flex; flex-direction: column; gap: 4px;
-            background: rgb(30 41 59 / 62%); border: 1px solid rgb(148 163 184 / 22%);
-            transition: border-color 140ms ease, background-color 140ms ease;
-        }
-        .la-tut-mini[data-tried="true"] {
-            border-color: rgb(52 211 153 / 60%); background: rgb(6 78 59 / 26%);
-        }
-        .la-tut-mini-top {
-            display: flex; align-items: flex-start; justify-content: space-between; gap: 6px;
-        }
-        .la-tut-mini code {
-            display: inline-block; padding: 1px 6px; border-radius: 5px;
-            background: rgb(14 116 144 / 38%); border: 1px solid rgb(56 189 248 / 35%);
-            color: #e0f2fe; font: 700 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
-        }
-        .la-tut-try-chip {
-            flex: 0 0 auto; padding: 1px 7px; min-height: 20px; border-radius: 999px;
-            border: 1px solid rgb(56 189 248 / 55%); background: rgb(2 132 199 / 30%);
-            color: #e0f2fe; font: 700 10.5px/1.2 system-ui, sans-serif; cursor: pointer;
-        }
-        .la-tut-try-chip:hover { background: #0284c7; color: #fff; }
-        .la-tut-mini[data-tried="true"] .la-tut-try-chip {
-            border-color: #34d399; background: rgb(5 150 105 / 40%); color: #d1fae5;
-        }
-        .la-tut-mini div { font-size: 11.5px; color: #cbd5e1; }
-        .la-tut-stage {
-            border-radius: 10px; padding: 8px 10px;
-            background: linear-gradient(135deg, #0b1120 0%, #172554 100%);
-            border: 1px solid rgb(56 189 248 / 35%); display: flex; flex-direction: column; gap: 7px;
-        }
-        .la-tut-stage[data-fs="true"] {
-            border-color: #34d399; box-shadow: inset 0 0 0 2px rgb(52 211 153 / 40%);
-        }
-        .la-tut-stage-top {
-            display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
-            font-size: 11px; color: #bae6fd;
-        }
-        .la-tut-stage-screen {
-            position: relative; padding: 10px 10px 8px; border-radius: 8px;
-            background: rgb(2 6 23 / 72%); border: 1px solid rgb(148 163 184 / 22%);
-            display: flex; flex-direction: column; gap: 6px;
-        }
-        .la-tut-stage-caption {
-            text-align: center; font: 700 12px/1.35 Arial, sans-serif; color: #fff;
-            padding: 3px 7px; border-radius: 5px; background: rgb(0 0 0 / 48%);
-        }
-        .la-tut-stage-caption[data-hidden="true"] {
-            opacity: .38; text-decoration: line-through;
-        }
-        .la-tut-stage-panels {
-            display: flex; flex-wrap: wrap; gap: 5px; justify-content: center;
-        }
-        .la-tut-panel-chip {
-            padding: 2px 8px; border-radius: 6px; font: 700 10.5px/1.3 system-ui, sans-serif;
-            background: rgb(30 41 59 / 85%); border: 1px solid #475569; color: #94a3b8;
-        }
-        .la-tut-panel-chip[data-open="true"] {
-            background: rgb(14 165 233 / 28%); border-color: #38bdf8; color: #e0f2fe;
-        }
-        .la-tut-scale {
-            display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
-        }
-        .la-tut-scale[data-hidden="true"] { opacity: .28; }
-        .la-tut-seg {
-            padding: 3px 4px; border-radius: 4px; text-align: center;
-            font: 700 10px/1.2 system-ui, sans-serif;
-            background: rgb(148 163 184 / 22%); border: 1px solid #64748b; color: #e2e8f0;
-        }
-        .la-tut-seg[data-current="true"] {
-            border-color: #38bdf8; background: rgb(2 132 199 / 45%); color: #fff;
-            box-shadow: 0 0 8px rgb(56 189 248 / 55%);
-        }
-        .la-tut-seg[data-done="true"] { border-color: #34d399; background: rgb(16 185 129 / 32%); }
-        .la-tut-seg[data-flagged="true"] {
-            border-color: #fb7185; color: #ffe4e6;
-            background-image: repeating-linear-gradient(135deg, rgba(251,113,133,.45) 0 3px, transparent 3px 6px);
-        }
-        .la-tut-diff {
-            font-size: 11px; color: #94a3b8; padding: 4px 8px; border-radius: 6px;
-            background: rgb(15 23 42 / 78%); border-left: 3px solid #34d399;
-        }
-        .la-tut-diff del { color: #fca5a5; text-decoration: line-through; }
-        .la-tut-diff ins { color: #6ee7b7; text-decoration: none; font-weight: 700; }
-        .la-tut-arena {
-            padding: 11px 12px; border-radius: 12px;
-            background: rgb(2 6 23 / 68%); border: 1px solid rgb(56 189 248 / 30%);
-            display: flex; flex-direction: column; gap: 9px;
-        }
-        .la-tut-arena-bar {
-            display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-        }
-        .la-tut-arena-badges {
-            display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-        }
-        .la-tut-badge {
-            padding: 2px 8px; border-radius: 999px; font: 700 11px/1.3 system-ui, sans-serif;
-            background: #1e293b; border: 1px solid #475569; color: #e2e8f0;
-        }
-        .la-tut-badge[data-mode="COMMAND"] { background: #0369a1; border-color: #38bdf8; color: #fff; }
-        .la-tut-badge[data-mode="DICTATE"] { background: #b91c1c; border-color: #fca5a5; color: #fff; }
-        .la-tut-badge[data-mode="AWAITING_ERROR"] { background: #b45309; border-color: #fcd34d; color: #fff; }
-        .la-tut-badge[data-active="true"] { background: #075985; border-color: #38bdf8; color: #fff; }
-        .la-tut-caption-box {
-            padding: 10px 12px; border-radius: 9px; min-height: 46px;
-            background: rgb(15 23 42 / 92%); border: 1px solid rgb(125 211 252 / 35%);
-            font: 600 13.5px/1.55 Arial, system-ui, sans-serif; color: #f8fafc;
-            white-space: pre-wrap; overflow-wrap: anywhere;
-            transition: border-color 180ms ease, box-shadow 180ms ease;
-        }
-        .la-tut-caption-box[data-flash="ok"] {
-            border-color: #34d399; box-shadow: 0 0 18px rgb(52 211 153 / 35%);
-        }
-        .la-tut-sel {
-            background: rgb(56 189 248 / 38%); color: #fff;
-            border-bottom: 2px solid #38bdf8; border-radius: 3px; padding: 1px 2px;
-        }
-        .la-tut-caret {
-            display: inline-block; width: 2px; height: 1.15em; vertical-align: text-bottom;
-            background: #38bdf8; animation: la-tut-blink 1s step-end infinite;
-        }
-        @keyframes la-tut-blink { 50% { opacity: 0; } }
-        .la-tut-meter-row {
-            display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-            padding: 7px 10px; border-radius: 9px;
-            background: rgb(15 23 42 / 80%); border: 1px solid rgb(148 163 184 / 20%);
-        }
-        .la-tut-meter-track {
-            position: relative; flex: 1 1 180px; height: 12px; border-radius: 999px;
-            background: rgb(51 65 85 / 85%); overflow: hidden;
-        }
-        .la-tut-meter-fill {
-            position: absolute; inset: 0 auto 0 0; width: 0%; border-radius: 999px;
-            background: #22c55e; transition: width 45ms linear, background-color 80ms linear;
-        }
-        .la-tut-meter-limit {
-            position: absolute; top: 0; bottom: 0; width: 2.5px; background: #fff;
-            box-shadow: 0 0 6px #fff;
-        }
-        .la-tut-meter-readout {
-            font: 700 12px/1 ui-monospace, monospace; color: #e2e8f0; min-width: 84px; text-align: right;
-        }
-        .la-tut-quest {
-            padding: 9px 11px; border-radius: 10px;
-            background: rgb(30 41 59 / 55%); border: 1px solid rgb(251 191 36 / 35%);
-            display: flex; flex-direction: column; gap: 7px;
-        }
-        .la-tut-quest[data-cleared="true"] {
-            background: rgb(6 78 59 / 45%); border-color: #34d399;
-        }
-        .la-tut-quest-title {
-            font: 800 12px/1.3 system-ui, sans-serif; color: #fde68a; letter-spacing: .03em; text-transform: uppercase;
-        }
-        .la-tut-quest[data-cleared="true"] .la-tut-quest-title { color: #6ee7b7; }
-        .la-tut-steps { display: flex; flex-direction: column; gap: 4px; }
-        .la-tut-step {
-            font-size: 12.5px; color: #e2e8f0; display: flex; align-items: center; gap: 6px;
-        }
-        .la-tut-step[data-done="true"] { color: #6ee7b7; text-decoration: line-through; opacity: .9; }
-        .la-tut-actions {
-            display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px;
-        }
-        .la-tut-btn {
-            min-height: 30px; padding: 4px 11px; border-radius: 8px; cursor: pointer;
-            border: 1px solid #475569; background: #1e293b; color: #f8fafc;
-            font: 600 12px/1.25 system-ui, sans-serif; transition: transform 80ms ease, background-color 120ms ease;
-        }
-        .la-tut-btn:hover { background: #334155; }
-        .la-tut-btn:active { transform: scale(.97); }
-        .la-tut-btn-mic {
-            background: linear-gradient(90deg, #0284c7, #2563eb); border-color: #7dd3fc; color: #fff;
-        }
-        .la-tut-btn-mic[data-listening="true"] {
-            background: linear-gradient(90deg, #dc2626, #ea580c); border-color: #fca5a5;
-        }
-        .la-tut-btn-sim {
-            background: rgb(56 189 248 / 14%); border-color: rgb(56 189 248 / 45%); color: #bae6fd;
-        }
-        .la-tut-btn-sim:hover { background: rgb(56 189 248 / 28%); color: #fff; }
-        .la-tut-btn-primary {
-            background: linear-gradient(90deg, #059669, #0284c7); border-color: #34d399; color: #fff;
-            font-weight: 700;
-        }
-        .la-tut-btn-primary:hover { filter: brightness(1.08); }
-        .la-tut-feedback {
-            min-height: 18px; font-size: 12px; color: #7dd3fc;
-        }
-        .la-tut-feedback[data-kind="success"] { color: #6ee7b7; font-weight: 700; }
-        .la-tut-feedback[data-kind="warn"] { color: #fca5a5; font-weight: 700; }
-        .la-tut-trophy {
-            text-align: center; padding: 14px 12px; border-radius: 12px;
-            background: linear-gradient(135deg, rgb(6 78 59 / 55%), rgb(3 105 161 / 45%));
-            border: 1px solid #34d399;
-        }
-        .la-tut-trophy-emoji { font-size: 42px; line-height: 1.1; }
-        .la-tut-trophy h3 { margin: 6px 0 4px; font: 800 18px/1.25 system-ui, sans-serif; color: #ecfdf5; }
-        .la-tut-trophy p { margin: 0; font-size: 13px; color: #cbd5e1; }
-        .la-tut-footer {
-            display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-            padding: 10px 15px; border-top: 1px solid rgb(148 163 184 / 18%);
-            background: rgb(15 23 42 / 94%);
-        }
-        .la-tut-footer-left, .la-tut-footer-right { display: flex; align-items: center; gap: 6px; }
-
         @media (prefers-reduced-motion: reduce) {
             .labour-annotator-ui .la-toolbar { transition: none; }
             .labour-annotator-ui .la-voice-dot { animation: none; }
@@ -760,19 +424,6 @@
             // Playback preferences remain usable when browser storage is disabled.
         }
         return null;
-    }
-
-    function tutorialCompletedRev() {
-        let gm = 0;
-        try { if (typeof GM_getValue === 'function') gm = Number(GM_getValue(TUTORIAL_STORAGE_KEY, 0)) || 0; } catch {}
-        const ls = Number(storage(TUTORIAL_STORAGE_KEY) || 0) || 0;
-        return Math.max(gm, ls);
-    }
-
-    function setTutorialCompletedRev(rev) {
-        const val = Number(rev) || 0;
-        try { if (typeof GM_setValue === 'function') GM_setValue(TUTORIAL_STORAGE_KEY, val); } catch {}
-        storage(TUTORIAL_STORAGE_KEY, String(val));
     }
 
     const SHORTCUT_STORAGE = 'labour.annotator.shortcuts.v1';
@@ -826,6 +477,8 @@
         ['voice-dictate', 'Direct insert / dictate (hold)', 'Alt+PageDown', 'typing'],
         ['voice', 'Toggle continuous voice', 'V'],
         ['voice', 'Toggle continuous voice', 'Alt+V', 'typing'],
+        ['reverse-action', 'Reverse action at cursor', 'R'],
+        ['reverse-action', 'Reverse action at cursor', 'Alt+R', 'typing'],
     ].map(([action, label, key, context = 'workspace']) => ({ action, label, key, context, id: context + ':' + action }));
     const ALT_KEYS = { BracketLeft: '[', BracketRight: ']', Backslash: '\\', Slash: '/', Backquote: '`' };
     const isVoiceHoldAction = action => action === 'voice-ptt' || action === 'voice-dictate';
@@ -868,22 +521,22 @@
             const key = saved?.[shortcut.id];
             if (validBinding(shortcut, key)) edits[shortcut.id] = key;
         }
-        const newActions=new Set(['suggestions','focus-suggestions','next-flagged','previous-flagged','swap-hands','voice-ptt','voice-dictate','voice']);
-        const oldBindings=SHORTCUTS.filter(x=>!newActions.has(x.action));
-        const keys=oldBindings.map(x=>edits[x.id]||x.key);
-        if(new Set(keys).size!==keys.length)return Object.create(null);
-        const used=new Set(keys);
-        for(const shortcut of SHORTCUTS.filter(x=>newActions.has(x.action))){
-            const preferred=edits[shortcut.id]||shortcut.key;
+        const newActions = new Set(['suggestions', 'focus-suggestions', 'next-flagged', 'previous-flagged', 'swap-hands', 'voice-ptt', 'voice-dictate', 'voice', 'reverse-action']);
+        const oldBindings = SHORTCUTS.filter(x => !newActions.has(x.action));
+        const keys = oldBindings.map(x => edits[x.id] || x.key);
+        if (new Set(keys).size !== keys.length) return Object.create(null);
+        const used = new Set(keys);
+        for (const shortcut of SHORTCUTS.filter(x => newActions.has(x.action))) {
+            const preferred = edits[shortcut.id] || shortcut.key;
             // A prior custom binding can already own a newly introduced
             // default. Keep it, and assign only the new action a free key.
-            const alternatives=shortcut.context==='typing' ?
-                ['Alt+PageDown','Ctrl+Alt+PageDown','Alt+Insert','Alt+D','Alt+`','Ctrl+Alt+`','Alt+M','Alt+B','Alt+V','Ctrl+Alt+V','Alt+H','Alt+U','Alt+N','Alt+Shift+N','Ctrl+Alt+J','Ctrl+Alt+G','Ctrl+Alt+ArrowDown','Alt+J','Alt+G','Alt+Shift+G','Alt+ArrowDown'] :
-                ['PageDown','Insert','Pause','PageUp','`','F2','F4','F8','F9','V','Shift+V','H','U','N','Shift+N','B','M','Shift+M','J','G','Shift+G'];
-            const chosen=[preferred,shortcut.key,...alternatives].find(k=>validBinding(shortcut,k)&&!used.has(k));
-            if(!chosen)return Object.create(null);
+            const alternatives = shortcut.context === 'typing' ?
+                ['Alt+PageDown', 'Ctrl+Alt+PageDown', 'Alt+Insert', 'Alt+D', 'Alt+`', 'Ctrl+Alt+`', 'Alt+M', 'Alt+B', 'Alt+V', 'Ctrl+Alt+V', 'Alt+H', 'Alt+U', 'Alt+N', 'Alt+Shift+N', 'Ctrl+Alt+J', 'Ctrl+Alt+G', 'Ctrl+Alt+ArrowDown', 'Alt+J', 'Alt+G', 'Alt+Shift+G', 'Alt+ArrowDown'] :
+                ['PageDown', 'Insert', 'Pause', 'PageUp', '`', 'F2', 'F4', 'F8', 'F9', 'V', 'Shift+V', 'H', 'U', 'N', 'Shift+N', 'B', 'M', 'Shift+M', 'J', 'G', 'Shift+G'];
+            const chosen = [preferred, shortcut.key, ...alternatives].find(k => validBinding(shortcut, k) && !used.has(k));
+            if (!chosen) return Object.create(null);
             used.add(chosen);
-            if(chosen===shortcut.key)delete edits[shortcut.id];else edits[shortcut.id]=chosen;
+            if (chosen === shortcut.key) delete edits[shortcut.id]; else edits[shortcut.id] = chosen;
         }
         return edits;
     }
@@ -982,12 +635,14 @@
         const batchId = explicitId(root.dataset.batchId || query.get('batch_id') || query.get('batchId'));
         const videoId = explicitId(instance.video.dataset.videoId || root.dataset.videoId || query.get('video_id') || query.get('videoId'));
         let sourcePath = '';
-        try { const url = new URL(mediaSource(instance.video), location.href); if (mediaSource(instance.video) && ['http:', 'https:'].includes(url.protocol)) sourcePath = url.origin + url.pathname; } catch {}
+        try { const url = new URL(mediaSource(instance.video), location.href); if (mediaSource(instance.video) && ['http:', 'https:'].includes(url.protocol)) sourcePath = url.origin + url.pathname; } catch { }
         const fallback = hashText(JSON.stringify([location.pathname, label, videoId, sourcePath]));
         const assignedId = assignedTaskId(), account = platformAccount();
-        return { platform_account: account, task_id: taskId, assigned_task_id: assignedId, title_identity: label ? hashText(label) : null, batch_id: batchId || batchForTask(assignedId, batchCache(), account)?.id || null, video_id: videoId, local_task_id: fallback,
+        return {
+            platform_account: account, task_id: taskId, assigned_task_id: assignedId, title_identity: label ? hashText(label) : null, batch_id: batchId || batchForTask(assignedId, batchCache(), account)?.id || null, video_id: videoId, local_task_id: fallback,
             key: assignedId ? `assigned:${assignedId}` : taskId ? `task:${taskId}` : `local:${fallback}`, ready: Boolean(assignedId || taskId || label || videoId || sourcePath),
-            source_ready: Boolean(sourcePath || videoId || instance.video.readyState >= 1) };
+            source_ready: Boolean(sourcePath || videoId || instance.video.readyState >= 1)
+        };
     }
     const COVERAGE_PREFIX = 'labour.annotator.coverage.v1.';
     const RETURN_PREFIX = 'labour.annotator.coverage-return.v1.';
@@ -1026,9 +681,11 @@
             if (entry && current !== null && entry.current !== current) { entry.current = current; dirty = true; }
             const locallyModified = entry ? entry.current !== entry.baseline : null;
             const synced = current !== null && shared?.has(clipEditMark(k, current));
-            return { clip_number: clip.number, coverage_clip_key: k, caption_hash: current, locally_modified: locallyModified,
+            return {
+                clip_number: clip.number, coverage_clip_key: k, caption_hash: current, locally_modified: locallyModified,
                 modified: synced ? true : locallyModified,
-                error: Boolean(clip.error), reviewed: clipDone(clip, instance.checked || new Set()) };
+                error: Boolean(clip.error), reviewed: clipDone(clip, instance.checked || new Set())
+            };
         });
         if (dirty && task.ready && currentTask) storage(key, JSON.stringify(state));
         return rows;
@@ -1039,14 +696,16 @@
     function coverageSummary(rows, hidden = null) {
         const total = rows.length, eligible = rows.filter(r => !r.error), known = eligible.filter(r => r.modified !== null);
         const modified = known.filter(r => r.modified).length;
-        return { visible_clips: total, hidden_high_confidence: hidden, eligible_visible: eligible.length,
+        return {
+            visible_clips: total, hidden_high_confidence: hidden, eligible_visible: eligible.length,
             modified, unchanged: known.length - modified, unknown: eligible.length - known.length,
             reviewed_unchanged: known.filter(r => r.reviewed && !r.modified).length,
             errors: rows.filter(r => r.error).length, reviewed: rows.filter(r => r.reviewed && !r.error).length,
             pending: rows.filter(r => !r.reviewed).length,
             coverage_percent: eligible.length && known.length === eligible.length ? modified / eligible.length * 100 : null,
             observed_minimum_percent: eligible.length ? modified / eligible.length * 100 : null,
-            observed_maximum_percent: eligible.length ? (modified + eligible.length - known.length) / eligible.length * 100 : null };
+            observed_maximum_percent: eligible.length ? (modified + eligible.length - known.length) / eligible.length * 100 : null
+        };
     }
     function hiddenClipCount(instance) {
         const m = String(instance.root.innerText || '').match(/(\d+)\s+high-confidence clips?\s+(?:are|is) hidden/i);
@@ -1058,7 +717,7 @@
         const matches = Object.values(cache.batches || {}).filter(b => Object.hasOwn(b.tasks || {}, id));
         const current = matches.filter(b => account && b.tasks[id].platform_account === account);
         const legacy = matches.filter(b => !b.tasks[id].platform_account);
-        return (current.length ? current : legacy).sort((a,b) =>
+        return (current.length ? current : legacy).sort((a, b) =>
             (b.tasks[id].observed_ms || 0) - (a.tasks[id].observed_ms || 0))[0] || null;
     }
     function batchProgress(batch) {
@@ -1068,27 +727,33 @@
         const complete = tasks.length === batch.total && unknown === 0;
         const remaining = { new: 0, rework: 0, unknown: 0 };
         for (const task of open) remaining[workKind(task.status_label || task.status)]++;
-        return { total: batch.total, seen: tasks.length, remaining, seconds: open.reduce((n,t) => n + (t.seconds || 0), 0),
-            complete, duration_known: complete && open.every(t => Number.isFinite(t.seconds)) };
+        return {
+            total: batch.total, seen: tasks.length, remaining, seconds: open.reduce((n, t) => n + (t.seconds || 0), 0),
+            complete, duration_known: complete && open.every(t => Number.isFinite(t.seconds))
+        };
     }
     function returnEvents() {
         const events = [];
-        try { for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i); if (key?.startsWith(RETURN_PREFIX)) { const r = readJSON(key, null); if (r) events.push(r); }
-        }} catch {} return events;
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i); if (key?.startsWith(RETURN_PREFIX)) { const r = readJSON(key, null); if (r) events.push(r); }
+            }
+        } catch { } return events;
     }
     function observeCoverageReturn(taskId, source, version = null) {
         if (!taskId) return;
         // Only associate already observed transitions; no inference from a missing warning.
         const record = ledgerRecords().filter(r => r.task?.assigned_task_id === taskId && r.coverage &&
-            Date.parse(r.confirmed_at) <= Date.now()).sort((a,b) => Date.parse(b.confirmed_at)-Date.parse(a.confirmed_at))[0];
+            Date.parse(r.confirmed_at) <= Date.now()).sort((a, b) => Date.parse(b.confirmed_at) - Date.parse(a.confirmed_at))[0];
         const key = RETURN_PREFIX + hashText(JSON.stringify([taskId, record?.submission_id || 'unmatched', version || '']));
         // An assigned page and the workspace can report the same return. Deduplicate by task/submission.
         const prior = returnEvents().find(e => e.task_id === taskId && e.submission_id === (record?.submission_id || null));
         if (prior || storage(key)) return;
-        storage(key, JSON.stringify({ task_id: taskId, submission_id: record?.submission_id || null,
+        storage(key, JSON.stringify({
+            task_id: taskId, submission_id: record?.submission_id || null,
             observed_at: new Date().toISOString(), source, version, warning: COVERAGE_WARNING,
-            coverage: record?.coverage || null, association: record ? (record.coverage.warning_present_at_submit ? 'warning_already_present_at_submit_unverified' : 'latest_prior_observed_submission_unverified') : 'unmatched' }));
+            coverage: record?.coverage || null, association: record ? (record.coverage.warning_present_at_submit ? 'warning_already_present_at_submit_unverified' : 'latest_prior_observed_submission_unverified') : 'unmatched'
+        }));
     }
     function scanAssignedPage() {
         if (!/^\/tasks\/assigned(?:\/|$)/.test(location.pathname)) return;
@@ -1120,7 +785,7 @@
             const times = range(cells[1].innerText || cells[1].textContent || '');
             const actionable = Array.from(cells[4].querySelectorAll('button')).some(b => /^(caption|label|annotate|rework|continue)$/i.test(b.textContent.trim()) && !b.disabled)
                 ? true : isSubmittedStatus(statusLabel) ? false : null;
-            const data = { platform_account: account, status: status.trim(), status_label: statusLabel, actionable, seconds: times ? Math.max(0, times[1]-times[0]) : null, observed_ms: now };
+            const data = { platform_account: account, status: status.trim(), status_label: statusLabel, actionable, seconds: times ? Math.max(0, times[1] - times[0]) : null, observed_ms: now };
             const previous = owner.tasks[id];
             if (!previous || previous.platform_account !== account || previous.status !== data.status || previous.status_label !== data.status_label ||
                 previous.actionable !== data.actionable || previous.seconds !== data.seconds || now - previous.observed_ms > 60000) {
@@ -1139,7 +804,7 @@
         else {
             const p = batchProgress(batch);
             const mins = Math.floor(p.seconds / 60), secs = p.seconds % 60;
-            const oldest = Object.values(batch.tasks).reduce((min,t) => Math.min(min,t.observed_ms || 0), Date.now());
+            const oldest = Object.values(batch.tasks).reduce((min, t) => Math.min(min, t.observed_ms || 0), Date.now());
             const age = Math.max(0, Math.floor((Date.now() - oldest) / 60000));
             const minimum = p.complete ? '' : '≥';
             const unclassified = p.remaining.unknown ? ` · ${minimum}${p.remaining.unknown} unclassified` : '';
@@ -1156,23 +821,25 @@
     const SYNC_URL = 'https://sshdannotatorcolector.onrender.com';
     const SYNC_INTERVAL = 300000;
     const SYNC_ACK = 'labour.sync.ack.v1.';
-    const syncState = {busy:false, next:0, failures:0, status:'Not connected', remote:null, owner:'', fetched:false, refresh:true, blocked:false};
-    function syncToken(name) { return typeof GM_getValue === 'function' ? GM_getValue('labour.sync.token.'+name, '') : ''; }
-    function syncDay() { return new Date(Date.now()+19800000).toISOString().slice(0,10); }
-    function syncAck(record) { return typeof GM_getValue === 'function' && GM_getValue(SYNC_ACK+record.submission_id, false); }
-    function syncRecords(name) { return ledgerRecords().filter(r=>r.username===name && r.sync_event && !syncAck(r)); }
+    const syncState = { busy: false, next: 0, failures: 0, status: 'Not connected', remote: null, owner: '', fetched: false, refresh: true, blocked: false };
+    function syncToken(name) { return typeof GM_getValue === 'function' ? GM_getValue('labour.sync.token.' + name, '') : ''; }
+    function syncDay() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
+    function syncAck(record) { return typeof GM_getValue === 'function' && GM_getValue(SYNC_ACK + record.submission_id, false); }
+    function syncRecords(name) { return ledgerRecords().filter(r => r.username === name && r.sync_event && !syncAck(r)); }
     function syncRequest(path, token, data) {
-        return new Promise((resolve,reject)=>{
-            if(typeof GM_xmlhttpRequest !== 'function') { reject(new Error('Tampermonkey permission required')); return; }
-            GM_xmlhttpRequest({method:data?'POST':'GET',url:SYNC_URL+path,timeout:90000,anonymous:true,
-                headers:{Authorization:'Bearer '+token, 'Content-Type':'application/json'},data:data?JSON.stringify(data):undefined,
-                onload:r=>{ let body; try{body=JSON.parse(r.responseText);}catch{} resolve({code:r.status,body,retry:r.responseHeaders?.match(/^retry-after:\s*(\d+)/im)?.[1]}); },
-                onerror:()=>reject(new Error('Network unavailable')),ontimeout:()=>reject(new Error('Server timeout')),onabort:()=>reject(new Error('Request aborted'))});
+        return new Promise((resolve, reject) => {
+            if (typeof GM_xmlhttpRequest !== 'function') { reject(new Error('Tampermonkey permission required')); return; }
+            GM_xmlhttpRequest({
+                method: data ? 'POST' : 'GET', url: SYNC_URL + path, timeout: 90000, anonymous: true,
+                headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, data: data ? JSON.stringify(data) : undefined,
+                onload: r => { let body; try { body = JSON.parse(r.responseText); } catch { } resolve({ code: r.status, body, retry: r.responseHeaders?.match(/^retry-after:\s*(\d+)/im)?.[1] }); },
+                onerror: () => reject(new Error('Network unavailable')), ontimeout: () => reject(new Error('Server timeout')), onabort: () => reject(new Error('Request aborted'))
+            });
         });
     }
     function syncCheck(r) {
-        if(r.code===401||r.code===403||r.code===422||r.code===413||r.code===411) { const e=new Error('HTTP '+r.code+' · check token or record'); e.blocked=true; throw e; }
-        if(r.code<200||r.code>=300||!r.body||typeof r.body!=='object') { const e=new Error('Server unavailable ('+r.code+')'); e.retry=Number(r.retry)||0; throw e; }
+        if (r.code === 401 || r.code === 403 || r.code === 422 || r.code === 413 || r.code === 411) { const e = new Error('HTTP ' + r.code + ' · check token or record'); e.blocked = true; throw e; }
+        if (r.code < 200 || r.code >= 300 || !r.body || typeof r.body !== 'object') { const e = new Error('Server unavailable (' + r.code + ')'); e.retry = Number(r.retry) || 0; throw e; }
     }
 
     // Sync evidence for the exact caption currently loaded by LABOUR.
@@ -1186,11 +853,11 @@
         }
         let view = instance.clipEditView;
         if (view?.taskKey !== task.key || view.owner !== owner || view.token !== token) {
-            view = instance.clipEditView = {taskKey: task.key, owner, token, confirmed: new Set(), status: ''};
+            view = instance.clipEditView = { taskKey: task.key, owner, token, confirmed: new Set(), status: '' };
         }
         const clips = [...new Map(rows.filter(row => row.caption_hash && !row.error).map(row => [
             row.coverage_clip_key,
-            {clip_key: row.coverage_clip_key, caption_hash: row.caption_hash, edited: row.locally_modified === true}
+            { clip_key: row.coverage_clip_key, caption_hash: row.caption_hash, edited: row.locally_modified === true }
         ])).values()];
         const signature = JSON.stringify(clips);
         if (!refresh && view.signature === signature) return;
@@ -1221,7 +888,7 @@
                 const chunk = clips.slice(i, i + 100).map(clip => ({
                     ...clip, edited: clip.edited && !view.confirmed.has(clipEditMark(clip.clip_key, clip.caption_hash))
                 }));
-                const result = await syncRequest('/api/annotator/clip-edits', view.token, {task_key: view.taskKey, clips: chunk});
+                const result = await syncRequest('/api/annotator/clip-edits', view.token, { task_key: view.taskKey, clips: chunk });
                 if (instance.clipEditView !== view || !instance.mediaIsCurrent() || storedName() !== view.owner ||
                     syncToken(view.owner) !== view.token) return;
                 if (result.code === 404) {
@@ -1262,41 +929,41 @@
         stageClipEdits(instance, coverageState(instance, readClips(instance.root), false), true);
     }
 
-    function syncReset() { syncState.next=0; syncState.failures=0; syncState.blocked=false; syncState.refresh=true; syncState.fetched=false; }
-    async function syncRun(force=false) {
-        const name=storedName(), token=syncToken(name);
-        if(syncState.busy||!name||!token) return;
-        if(syncState.owner!==name || syncState.token!==token) { syncState.owner=name; syncState.token=token; syncState.remote=null; syncState.fetched=false; syncReset(); }
-        if(syncState.remote?.day && syncState.remote.day!==syncDay()) { syncState.remote=null; syncState.refresh=true; }
-        const pending=syncRecords(name);
-        if(!force&&(syncState.blocked||Date.now()<syncState.next||(!pending.length&&!syncState.refresh))) return;
-        syncState.busy=true; syncState.status='Connecting / syncing'; workspace?.renderDaily();
+    function syncReset() { syncState.next = 0; syncState.failures = 0; syncState.blocked = false; syncState.refresh = true; syncState.fetched = false; }
+    async function syncRun(force = false) {
+        const name = storedName(), token = syncToken(name);
+        if (syncState.busy || !name || !token) return;
+        if (syncState.owner !== name || syncState.token !== token) { syncState.owner = name; syncState.token = token; syncState.remote = null; syncState.fetched = false; syncReset(); }
+        if (syncState.remote?.day && syncState.remote.day !== syncDay()) { syncState.remote = null; syncState.refresh = true; }
+        const pending = syncRecords(name);
+        if (!force && (syncState.blocked || Date.now() < syncState.next || (!pending.length && !syncState.refresh))) return;
+        syncState.busy = true; syncState.status = 'Connecting / syncing'; workspace?.renderDaily();
         try {
-            if(!syncState.fetched) {
-                const r=await syncRequest('/api/annotator/progress?day='+syncDay(),token); syncCheck(r);
-                if(r.body.success!==true||r.body.username!==name||!r.body.totals) {const e=new Error('Token/name mismatch or invalid progress');e.blocked=true;throw e;}
-                syncState.remote=r.body; syncState.fetched=true; syncState.refresh=false;
+            if (!syncState.fetched) {
+                const r = await syncRequest('/api/annotator/progress?day=' + syncDay(), token); syncCheck(r);
+                if (r.body.success !== true || r.body.username !== name || !r.body.totals) { const e = new Error('Token/name mismatch or invalid progress'); e.blocked = true; throw e; }
+                syncState.remote = r.body; syncState.fetched = true; syncState.refresh = false;
             }
-            if(pending.length) {
-                const chunk=pending.slice(0,100), events=chunk.map(r=>r.sync_event);
-                const response=await syncRequest('/api/annotator/sync',token,{events}); syncCheck(response);
-                if(!Array.isArray(response.body.acknowledged_ids)) throw new Error('Missing database acknowledgement');
-                const ids=new Set(response.body.acknowledged_ids);
-                for(const r of chunk) if(ids.has(r.sync_event.event_id)) GM_setValue(SYNC_ACK+r.submission_id,true);
-                if(chunk.some(r=>!ids.has(r.sync_event.event_id))) { const e=new Error('Unacknowledged records · inspect conflicts'); e.blocked=Array.isArray(response.body.conflict_ids)&&response.body.conflict_ids.length>0; throw e; }
-                syncState.refresh=true;
+            if (pending.length) {
+                const chunk = pending.slice(0, 100), events = chunk.map(r => r.sync_event);
+                const response = await syncRequest('/api/annotator/sync', token, { events }); syncCheck(response);
+                if (!Array.isArray(response.body.acknowledged_ids)) throw new Error('Missing database acknowledgement');
+                const ids = new Set(response.body.acknowledged_ids);
+                for (const r of chunk) if (ids.has(r.sync_event.event_id)) GM_setValue(SYNC_ACK + r.submission_id, true);
+                if (chunk.some(r => !ids.has(r.sync_event.event_id))) { const e = new Error('Unacknowledged records · inspect conflicts'); e.blocked = Array.isArray(response.body.conflict_ids) && response.body.conflict_ids.length > 0; throw e; }
+                syncState.refresh = true;
             }
-            if(syncState.refresh) {
-                const r=await syncRequest('/api/annotator/progress?day='+syncDay(),token); syncCheck(r);
-                if(r.body.success!==true||r.body.username!==name||!r.body.totals) {const e=new Error('Token/name mismatch or invalid progress');e.blocked=true;throw e;}
-                syncState.remote=r.body; syncState.fetched=true; syncState.refresh=false;
+            if (syncState.refresh) {
+                const r = await syncRequest('/api/annotator/progress?day=' + syncDay(), token); syncCheck(r);
+                if (r.body.success !== true || r.body.username !== name || !r.body.totals) { const e = new Error('Token/name mismatch or invalid progress'); e.blocked = true; throw e; }
+                syncState.remote = r.body; syncState.fetched = true; syncState.refresh = false;
             }
-            syncState.failures=0; syncState.blocked=false; syncState.status='Synced';
-            syncState.next=Date.now()+(syncRecords(name).length?1000:SYNC_INTERVAL+Math.random()*30000);
-        } catch(e) {
-            syncState.failures++; syncState.blocked=!!e.blocked; syncState.status=e.message;
-            syncState.next=Date.now()+Math.max((e.retry||0)*1000,Math.min(300000,15000*2**Math.min(5,syncState.failures-1)))+Math.random()*5000;
-        } finally { syncState.busy=false; workspace?.renderDaily(); }
+            syncState.failures = 0; syncState.blocked = false; syncState.status = 'Synced';
+            syncState.next = Date.now() + (syncRecords(name).length ? 1000 : SYNC_INTERVAL + Math.random() * 30000);
+        } catch (e) {
+            syncState.failures++; syncState.blocked = !!e.blocked; syncState.status = e.message;
+            syncState.next = Date.now() + Math.max((e.retry || 0) * 1000, Math.min(300000, 15000 * 2 ** Math.min(5, syncState.failures - 1))) + Math.random() * 5000;
+        } finally { syncState.busy = false; workspace?.renderDaily(); }
     }
     const OVERVIEW_CACHE = 'labour.annotator.overview-cache.v1';
     const OVERVIEW_TTL_MS = 12 * 60 * 60 * 1000;
@@ -1321,7 +988,7 @@
         if (!payload || typeof payload !== 'object') return false;
         const candidates = Array.isArray(payload.items) ? payload.items :
             Array.isArray(payload.data?.items) ? payload.data.items :
-            [payload, payload.data].filter(isOverviewTaskItem);
+                [payload, payload.data].filter(isOverviewTaskItem);
         if (!candidates.length) return false;
         const cache = readOverviewCache();
         const now = Date.now();
@@ -1371,7 +1038,7 @@
         };
         if (typeof pageWindow.fetch === 'function') {
             const originalFetch = pageWindow.fetch;
-            pageWindow.fetch = function(input, init) {
+            pageWindow.fetch = function (input, init) {
                 const reqUrl = typeof input === 'string' ? input : input?.url;
                 const promise = originalFetch.apply(this, arguments);
                 if (isOverviewApiUrl(reqUrl) && promise && typeof promise.then === 'function') {
@@ -1382,7 +1049,7 @@
                         return response.clone().json().then(data => {
                             if (ingestTaskOverviewPayload(data)) refreshWorkspaceFromOverview();
                         });
-                    }).catch(() => {});
+                    }).catch(() => { });
                 }
                 return promise;
             };
@@ -1391,11 +1058,11 @@
         if (XHR?.prototype?.open && XHR?.prototype?.send) {
             const originalOpen = XHR.prototype.open;
             const originalSend = XHR.prototype.send;
-            XHR.prototype.open = function(method, url) {
+            XHR.prototype.open = function (method, url) {
                 this.__labourApiUrl = url;
                 return originalOpen.apply(this, arguments);
             };
-            XHR.prototype.send = function() {
+            XHR.prototype.send = function () {
                 if (isOverviewApiUrl(this.__labourApiUrl) && !this.__labourListenerAttached) {
                     this.__labourListenerAttached = true;
                     this.addEventListener('load', () => {
@@ -1594,7 +1261,7 @@
             setNewLatch(account, task.key, false);
         } else if (evidence.kind === 'new' &&
             (evidence.source === 'native' || evidence.source === 'overview' ||
-             evidence.source === 'overview_verified' || evidence.source === 'assigned_cache_override')) {
+                evidence.source === 'overview_verified' || evidence.source === 'assigned_cache_override')) {
             clock.latchedNew = true;
             setNewLatch(account, task.key, true);
         } else if (evidence.kind === 'rework' && (clock.latchedNew || hasNewLatch(account, task.key))) {
@@ -1617,12 +1284,14 @@
         return clock;
     }
     function syncEvent(record) {
-        const t=record.task, kind=record.sync_kind||'unknown';
-        const id=t.assigned_task_id||t.task_id;
-        if(!id||!t.batch_id||!record.username) return null;
-        return {event_id:record.submission_id,batch_id:t.batch_id,task_id:id,attempt_id:kind==='new'?'initial':record.submission_id,kind,
-            clips:record.clips.length,edited_clips:record.clips.filter(c=>c.description_modified===true&&c.status!=='error').length,error_clips:record.clips.filter(c=>c.status==='error').length,
-            rework_seconds:kind==='rework'?record.sync_rework_seconds??null:kind==='new'?0:null,video_seconds:record.sync_video_seconds??null,submitted_at:record.confirmed_at};
+        const t = record.task, kind = record.sync_kind || 'unknown';
+        const id = t.assigned_task_id || t.task_id;
+        if (!id || !t.batch_id || !record.username) return null;
+        return {
+            event_id: record.submission_id, batch_id: t.batch_id, task_id: id, attempt_id: kind === 'new' ? 'initial' : record.submission_id, kind,
+            clips: record.clips.length, edited_clips: record.clips.filter(c => c.description_modified === true && c.status !== 'error').length, error_clips: record.clips.filter(c => c.status === 'error').length,
+            rework_seconds: kind === 'rework' ? record.sync_rework_seconds ?? null : kind === 'new' ? 0 : null, video_seconds: record.sync_video_seconds ?? null, submitted_at: record.confirmed_at
+        };
     }
 
     function beginSubmission(instance) {
@@ -1642,22 +1311,28 @@
         const id = globalThis.crypto?.randomUUID?.() || `${started.getTime()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
         const observed = syncClock(instance, task);
         const cachedTask = batchForTask(task.assigned_task_id)?.tasks?.[task.assigned_task_id];
-        pendingSubmission = { schema_version: 1, submission_id: id, username: storedName() || null,
+        pendingSubmission = {
+            schema_version: 1, submission_id: id, username: storedName() || null,
             sync_kind: observed?.kind || "unknown",
-            sync_kind_evidence: { ...observed.evidence, kind: observed.kind,
+            sync_kind_evidence: {
+                ...observed.evidence, kind: observed.kind,
                 source: observed.manualKind ? 'manual' : observed.evidence.source,
-                observed_at: started.toISOString() },
+                observed_at: started.toISOString()
+            },
             sync_rework_seconds: observed?.kind === "rework" ? Math.round(observed.seconds) : null, sync_video_seconds: Number.isFinite(cachedTask?.seconds) ? cachedTask.seconds : null,
             day: localDay(started), initiated_at: started.toISOString(), started_ms: started.getTime(), task, coverage,
             clips: submissionClips.map(clip => {
                 const actionId = explicitId(clip.card?.dataset.actionId || clip.segment?.dataset.actionId);
                 const clipId = explicitId(clip.card?.dataset.clipId || clip.segment?.dataset.clipId);
-                return { action_id: actionId, clip_id: clipId, clip_number: clip.number,
+                return {
+                    action_id: actionId, clip_id: clipId, clip_number: clip.number,
                     description_modified: coverageRows.find(r => r.clip_number === clip.number)?.modified ?? null,
                     status: clip.error ? 'error' : clip.approved ? 'approved' : 'pending',
                     local_clip_id: `${task.key}:clip:${clip.number}`,
-                    displayed_range_seconds: range(clip.segment?.querySelector('.segment-time')?.textContent || '') || range(clip.card?.querySelector('.action-time')?.textContent || '') || null };
-            }) };
+                    displayed_range_seconds: range(clip.segment?.querySelector('.segment-time')?.textContent || '') || range(clip.card?.querySelector('.action-time')?.textContent || '') || null
+                };
+            })
+        };
         transitionCandidate = null;
         session(PENDING_KEY, JSON.stringify(pendingSubmission));
         instance.renderDaily();
@@ -1804,35 +1479,37 @@
         const approved = !error && (Boolean(card?.querySelector('.approved')) ||
             /\b(?:Approved|Confirmed)\b/i.test(card?.querySelector('.action-card-row-top')?.textContent || '') ||
             Boolean(segment?.matches('.confirmed, .completed, .annotated')));
-        const auditorWrong=Boolean(card?.querySelector('.auditor-wrong-badge'));
-        return { error, approved, locked, auditorWrong,
+        const auditorWrong = Boolean(card?.querySelector('.auditor-wrong-badge'));
+        return {
+            error, approved, locked, auditorWrong,
             editable: !error && !approved && !locked && Boolean(card) &&
-                (field ? !field.disabled && !field.readOnly : Boolean(card.querySelector('.action-card-toggle'))) };
+                (field ? !field.disabled && !field.readOnly : Boolean(card.querySelector('.action-card-toggle')))
+        };
     }
 
     function readClips(root) {
-            const clips = new Map();
-            for (const card of root.querySelectorAll(CARD)) {
-                const number = clipNumber(card);
-                if (number === null) continue;
-                clips.set(number, { number, card, ...clipState(card, null) });
-            }
-            for (const segment of root.querySelectorAll(SEGMENT)) {
-                const number = clipNumber(segment);
-                if (number === null) continue;
-                const clip = clips.get(number) || { number, card: null };
-                clip.segment = segment;
-                Object.assign(clip, clipState(clip.card, segment));
-                clips.set(number, clip);
-            }
+        const clips = new Map();
+        for (const card of root.querySelectorAll(CARD)) {
+            const number = clipNumber(card);
+            if (number === null) continue;
+            clips.set(number, { number, card, ...clipState(card, null) });
+        }
+        for (const segment of root.querySelectorAll(SEGMENT)) {
+            const number = clipNumber(segment);
+            if (number === null) continue;
+            const clip = clips.get(number) || { number, card: null };
+            clip.segment = segment;
+            Object.assign(clip, clipState(clip.card, segment));
+            clips.set(number, clip);
+        }
         return [...clips.values()].sort((a, b) => a.number - b.number);
     }
 
     function flaggedClipTarget(clips, active, direction) {
-        const flagged=clips.filter(c=>c.auditorWrong).sort((a,b)=>a.number-b.number);
-        if(!flagged.length)return null;
-        return direction>0 ? (flagged.find(c=>active==null||c.number>active)||flagged[0]) :
-            (flagged.findLast(c=>active==null||c.number<active)||flagged.at(-1));
+        const flagged = clips.filter(c => c.auditorWrong).sort((a, b) => a.number - b.number);
+        if (!flagged.length) return null;
+        return direction > 0 ? (flagged.find(c => active == null || c.number > active) || flagged[0]) :
+            (flagged.findLast(c => active == null || c.number < active) || flagged.at(-1));
     }
 
     function clipDone(clip, checked) {
@@ -1871,8 +1548,10 @@
     function readTimeline(root) {
         const track = root.querySelector('.timeline-track');
         const ticks = Array.from(track?.querySelectorAll('.ruler-tick') || [])
-            .map(tick => ({ pos: timelinePosition(tick.style.left),
-                t: /^\d+:\d{2}(?::\d{2})?(?:\.\d+)?$/.test(tick.textContent.trim()) ? clock(tick.textContent.trim()) : NaN }))
+            .map(tick => ({
+                pos: timelinePosition(tick.style.left),
+                t: /^\d+:\d{2}(?::\d{2})?(?:\.\d+)?$/.test(tick.textContent.trim()) ? clock(tick.textContent.trim()) : NaN
+            }))
             .filter(tick => tick.pos && Number.isFinite(tick.t))
             .sort((a, b) => a.pos.value - b.pos.value);
         if (ticks.length < 3 || ticks[0].pos.value !== 0 ||
@@ -2005,7 +1684,7 @@
         'holding', 'gripping', 'moving', 'placing', 'picking up', 'putting down', 'using', 'cutting', 'trimming',
         'combing', 'wiping', 'rubbing', 'spraying', 'pressing', 'releasing', 'pulling', 'pushing', 'turning',
         'opening', 'closing', 'lifting', 'lowering', 'touching', 'cleaning', 'applying', 'pouring'
-    ].sort((a,b) => b.length-a.length);
+    ].sort((a, b) => b.length - a.length);
     const ACTION_PATTERN = new RegExp('\\b(?:' + [...new Set(CAPTION_ACTIONS)].map(x => x.replace(/ /g, '\\s+')).join('|') + ')\\b', 'gi');
     const OBJECT_BREAK = /\b(?:against|onto|into|over|underneath|under|from|with|along|across|toward|towards|beside|near|inside|outside|around|through|on|in|at|to|by|next to|above|below|then|while|before|after|and|or|as|towards?)\b|[.,;:!?\n]/gi;
     const ERROR_TEXTS = [
@@ -2015,58 +1694,58 @@
         { label: 'Image quality', text: 'The hand action cannot be identified because of poor image quality.', hint: 'Use only if image quality prevents judgment.' }
     ];
     const HAND_TEXTS = [
-        {label:'Left hand',text:'Left hand: The left hand ',hint:'Insert a left-hand prefix.'},
-        {label:'Right hand',text:'Right hand: The right hand ',hint:'Insert a right-hand prefix.'},
-        {label:'Both hands',text:'Both hands: ',hint:'Insert a both-hands prefix.'}
+        { label: 'Left hand', text: 'Left hand: The left hand ', hint: 'Insert a left-hand prefix.' },
+        { label: 'Right hand', text: 'Right hand: The right hand ', hint: 'Insert a right-hand prefix.' },
+        { label: 'Both hands', text: 'Both hands: ', hint: 'Insert a both-hands prefix.' }
     ];
     function captionObjects(text) {
         const out = [];
         for (let part of String(text || '').split(OBJECT_BREAK)) {
-            part = part.trim().replace(/^(?:(?:the|an?|some|its|their|his|her|this|that|of)\s+)+/i,'')
-                .replace(/\b(?:held|holding|positioned|located|visible|being|which|that|who|wearing)\b.*$/i,'')
-                .replace(/^[^a-z0-9]+|[^a-z0-9)]+$/gi,'').trim();
+            part = part.trim().replace(/^(?:(?:the|an?|some|its|their|his|her|this|that|of)\s+)+/i, '')
+                .replace(/\b(?:held|holding|positioned|located|visible|being|which|that|who|wearing)\b.*$/i, '')
+                .replace(/^[^a-z0-9]+|[^a-z0-9)]+$/gi, '').trim();
             if (!part || part.length > 65 || part.split(/\s+/).length > 7 ||
                 /^(?:it|them|him|her|there|away|back|up|down|out|off|together|still|idle|contents|white|black|brown|blue|red|silver|green|yellow|wooden|metal|plastic|left hand|right hand|both hands|the hand|hand|hands|fingers?)$/i.test(part) ||
                 /\b(?:left|right|both) hands?\b/i.test(part) || /^(?:does|is|are|has|have|cannot|no|not|slightly|carefully|slowly|quickly)\b/i.test(part)) continue;
             // Require an actual word (avoid isolated numbers and punctuation).
-            if (/[a-z]{2,}/i.test(part)) out.push(part.toLowerCase().replace(/\s+/g,' '));
+            if (/[a-z]{2,}/i.test(part)) out.push(part.toLowerCase().replace(/\s+/g, ' '));
         }
         return out;
     }
     // Resolve common noun/verb ambiguities (e.g. brown spray nozzle, a
     // pair of brushes). A bare verb/gerund must follow a subject boundary
     // or a clause connector instead of splitting a noun phrase.
-    const AMBIGUOUS_ACTIONS = new Set(['spray','cut','trim','hold','move','place','press','wipe','rub','open','close','pull','push','turn','lift','release','grip','touch','sprays','combs','brushes','hands','clips','pumps','folds','cuts','stacks','grips','picks']);
-    function isCaptionAction(text,m) {
-        const word=m[0].toLowerCase().replace(/\s+/g,' ');
-        if(word==='using')return true;
-        if(!AMBIGUOUS_ACTIONS.has(word) && !/ing(?:\s+up|\s+down)?$/.test(word) && !/^(?:pick up|put down)$/.test(word))return true;
-        const before=text.slice(0,m.index);
+    const AMBIGUOUS_ACTIONS = new Set(['spray', 'cut', 'trim', 'hold', 'move', 'place', 'press', 'wipe', 'rub', 'open', 'close', 'pull', 'push', 'turn', 'lift', 'release', 'grip', 'touch', 'sprays', 'combs', 'brushes', 'hands', 'clips', 'pumps', 'folds', 'cuts', 'stacks', 'grips', 'picks']);
+    function isCaptionAction(text, m) {
+        const word = m[0].toLowerCase().replace(/\s+/g, ' ');
+        if (word === 'using') return true;
+        if (!AMBIGUOUS_ACTIONS.has(word) && !/ing(?:\s+up|\s+down)?$/.test(word) && !/^(?:pick up|put down)$/.test(word)) return true;
+        const before = text.slice(0, m.index);
         return !before.trim() || /[\n.;,:!?]\s*$/.test(before) ||
             /\b(?:and|then|while|to|before|after|by|as|or|with)\s*$/.test(before);
     }
     function splitCaptionVocabulary(caption) {
         const text = String(caption || '').replace(/\b(?:left|right|both) hands?\s*:/gi, '\n')
-            .replace(/\bthe (?:left|right|both) hands?\b/gi,' ')
-            .replace(/\b(?:left|right|both) hands?\b/gi,' ');
-        const matches = [...text.matchAll(ACTION_PATTERN)].filter(m=>isCaptionAction(text,m));
+            .replace(/\bthe (?:left|right|both) hands?\b/gi, ' ')
+            .replace(/\b(?:left|right|both) hands?\b/gi, ' ');
+        const matches = [...text.matchAll(ACTION_PATTERN)].filter(m => isCaptionAction(text, m));
         const actions = new Set(), objects = new Set();
-        for (let i=0; i<matches.length; i++) {
-            const m=matches[i], action=m[0].toLowerCase().replace(/\s+/g,' ');
+        for (let i = 0; i < matches.length; i++) {
+            const m = matches[i], action = m[0].toLowerCase().replace(/\s+/g, ' ');
             actions.add(action);
             if (/^(?:remains?|walks|steps|looks|points)$/.test(action)) continue;
-            const remainder=text.slice(m.index+m[0].length,matches[i+1]?.index ?? text.length);
+            const remainder = text.slice(m.index + m[0].length, matches[i + 1]?.index ?? text.length);
             for (const object of captionObjects(remainder)) objects.add(object);
         }
-        return { actions:[...actions], objects:[...objects] };
+        return { actions: [...actions], objects: [...objects] };
     }
     function mergeCaptionVocabulary(captions) {
-        const counts={actions:new Map(),objects:new Map()};
+        const counts = { actions: new Map(), objects: new Map() };
         for (const caption of captions) {
-            const parsed=splitCaptionVocabulary(caption);
-            for (const kind of ['actions','objects']) for (const term of parsed[kind]) counts[kind].set(term,(counts[kind].get(term)||0)+1);
+            const parsed = splitCaptionVocabulary(caption);
+            for (const kind of ['actions', 'objects']) for (const term of parsed[kind]) counts[kind].set(term, (counts[kind].get(term) || 0) + 1);
         }
-        return Object.fromEntries(Object.entries(counts).map(([kind,values])=>[kind,[...values].map(([text,count])=>({text,count})).sort((a,b)=>b.count-a.count||a.text.localeCompare(b.text))]));
+        return Object.fromEntries(Object.entries(counts).map(([kind, values]) => [kind, [...values].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))]));
     }
 
     // v1.0.6: local speech vocabulary. No new service, network call, or
@@ -2091,58 +1770,58 @@
         // Explicit irregulars and spelling exceptions (base, third person,
         // continuous, past, past participle). Multi-word verbs retain particles.
         const irregular = [
-            ['be','is','being','was','been'], ['bend','bends','bending','bent','bent'],
-            ['bring','brings','bringing','brought','brought'], ['catch','catches','catching','caught','caught'],
-            ['cut','cuts','cutting','cut','cut'], ['draw','draws','drawing','drew','drawn'],
-            ['feed','feeds','feeding','fed','fed'], ['get','gets','getting','got','gotten'],
-            ['give','gives','giving','gave','given'], ['go','goes','going','went','gone'],
-            ['hang','hangs','hanging','hung','hung'], ['hit','hits','hitting','hit','hit'],
-            ['hold','holds','holding','held','held'], ['keep','keeps','keeping','kept','kept'],
-            ['kneel','kneels','kneeling','knelt','knelt'], ['lay','lays','laying','laid','laid'],
-            ['lead','leads','leading','led','led'], ['leave','leaves','leaving','left','left'],
-            ['let','lets','letting','let','let'], ['make','makes','making','made','made'],
-            ['put','puts','putting','put','put'], ['reset','resets','resetting','reset','reset'],
-            ['run','runs','running','ran','run'], ['saw','saws','sawing','sawed','sawn'],
-            ['set','sets','setting','set','set'], ['sew','sews','sewing','sewed','sewn'],
-            ['shake','shakes','shaking','shook','shaken'], ['shave','shaves','shaving','shaved','shaven'],
-            ['slide','slides','sliding','slid','slid'], ['spin','spins','spinning','spun','spun'],
-            ['split','splits','splitting','split','split'], ['spread','spreads','spreading','spread','spread'],
-            ['stick','sticks','sticking','stuck','stuck'], ['sweep','sweeps','sweeping','swept','swept'],
-            ['swing','swings','swinging','swung','swung'], ['take','takes','taking','took','taken'],
-            ['tear','tears','tearing','tore','torn'], ['throw','throws','throwing','threw','thrown'],
-            ['undo','undoes','undoing','undid','undone'], ['wet','wets','wetting','wet','wet'],
-            ['write','writes','writing','wrote','written'], ['tie','ties','tying','tied','tied'],
-            ['lie','lies','lying','lay','lain'], ['untie','unties','untying','untied','untied'],
-            ['transfer','transfers','transferring','transferred','transferred']
+            ['be', 'is', 'being', 'was', 'been'], ['bend', 'bends', 'bending', 'bent', 'bent'],
+            ['bring', 'brings', 'bringing', 'brought', 'brought'], ['catch', 'catches', 'catching', 'caught', 'caught'],
+            ['cut', 'cuts', 'cutting', 'cut', 'cut'], ['draw', 'draws', 'drawing', 'drew', 'drawn'],
+            ['feed', 'feeds', 'feeding', 'fed', 'fed'], ['get', 'gets', 'getting', 'got', 'gotten'],
+            ['give', 'gives', 'giving', 'gave', 'given'], ['go', 'goes', 'going', 'went', 'gone'],
+            ['hang', 'hangs', 'hanging', 'hung', 'hung'], ['hit', 'hits', 'hitting', 'hit', 'hit'],
+            ['hold', 'holds', 'holding', 'held', 'held'], ['keep', 'keeps', 'keeping', 'kept', 'kept'],
+            ['kneel', 'kneels', 'kneeling', 'knelt', 'knelt'], ['lay', 'lays', 'laying', 'laid', 'laid'],
+            ['lead', 'leads', 'leading', 'led', 'led'], ['leave', 'leaves', 'leaving', 'left', 'left'],
+            ['let', 'lets', 'letting', 'let', 'let'], ['make', 'makes', 'making', 'made', 'made'],
+            ['put', 'puts', 'putting', 'put', 'put'], ['reset', 'resets', 'resetting', 'reset', 'reset'],
+            ['run', 'runs', 'running', 'ran', 'run'], ['saw', 'saws', 'sawing', 'sawed', 'sawn'],
+            ['set', 'sets', 'setting', 'set', 'set'], ['sew', 'sews', 'sewing', 'sewed', 'sewn'],
+            ['shake', 'shakes', 'shaking', 'shook', 'shaken'], ['shave', 'shaves', 'shaving', 'shaved', 'shaven'],
+            ['slide', 'slides', 'sliding', 'slid', 'slid'], ['spin', 'spins', 'spinning', 'spun', 'spun'],
+            ['split', 'splits', 'splitting', 'split', 'split'], ['spread', 'spreads', 'spreading', 'spread', 'spread'],
+            ['stick', 'sticks', 'sticking', 'stuck', 'stuck'], ['sweep', 'sweeps', 'sweeping', 'swept', 'swept'],
+            ['swing', 'swings', 'swinging', 'swung', 'swung'], ['take', 'takes', 'taking', 'took', 'taken'],
+            ['tear', 'tears', 'tearing', 'tore', 'torn'], ['throw', 'throws', 'throwing', 'threw', 'thrown'],
+            ['undo', 'undoes', 'undoing', 'undid', 'undone'], ['wet', 'wets', 'wetting', 'wet', 'wet'],
+            ['write', 'writes', 'writing', 'wrote', 'written'], ['tie', 'ties', 'tying', 'tied', 'tied'],
+            ['lie', 'lies', 'lying', 'lay', 'lain'], ['untie', 'unties', 'untying', 'untied', 'untied'],
+            ['transfer', 'transfers', 'transferring', 'transferred', 'transferred']
         ];
         const doubles = new Set('blot cap chop clip dab dip drag drop flip grab grip jot mop pat pin plug rub scrub slip snap snip stir strip tap tip trim tug uncap unclip unplug unwrap wrap zip'.split(' '));
         function regularForms(base) {
             const consonantY = /[^aeiou]y$/.test(base);
-            const third = consonantY ? base.slice(0,-1)+'ies' : /(?:s|x|z|ch|sh|o)$/.test(base) ? base+'es' : base+'s';
+            const third = consonantY ? base.slice(0, -1) + 'ies' : /(?:s|x|z|ch|sh|o)$/.test(base) ? base + 'es' : base + 's';
             const doubled = doubles.has(base) ? base + base.at(-1) : base;
-            const continuous = /e$/.test(base) && !/(?:ee|ye|oe)$/.test(base) ? base.slice(0,-1)+'ing' : doubled+'ing';
-            const past = consonantY ? base.slice(0,-1)+'ied' : /e$/.test(base) ? base+'d' : doubled+'ed';
+            const continuous = /e$/.test(base) && !/(?:ee|ye|oe)$/.test(base) ? base.slice(0, -1) + 'ing' : doubled + 'ing';
+            const past = consonantY ? base.slice(0, -1) + 'ied' : /e$/.test(base) ? base + 'd' : doubled + 'ed';
             return [base, third, continuous, past, past];
         }
         const entries = new Map([...new Set(regular)].map(base => [base, Object.freeze(regularForms(base))]));
         for (const forms of irregular) entries.set(forms[0], Object.freeze(forms));
         const phrases = [
-            'pick up','put down','put on','take off','take out','take away','pull out','pull up','pull down','push down',
-            'set down','set aside','place down','place on','reach for','reach toward','reach towards',
-            'move away','move away from','move back','move toward','move towards','hand over',
-            'pass to','hold still','hold in place','let go of','take hold of','wipe off','wipe down',
-            'wipe away','press down','brush off','brush away','clean up','rinse off','wash off',
-            'fold over','fold up','roll up','roll out','turn over','turn on','turn off','switch on',
-            'switch off','slide out','slide in','lift up','drop in','pour out','pour in','fill up',
-            'throw away','wrap around','screw in','unscrew from','plug in','unplug from','line up',
-            'separate out','spread out','shake off','tuck in','tie up','cut off','cut out','trim off',
-            'open up','close up','snap on','snap off','clip on','clip off','pull apart','push together',
-            'pick out','sort out','rub in','scrape off','peel off','pat dry','dab on','get hold of'
+            'pick up', 'put down', 'put on', 'take off', 'take out', 'take away', 'pull out', 'pull up', 'pull down', 'push down',
+            'set down', 'set aside', 'place down', 'place on', 'reach for', 'reach toward', 'reach towards',
+            'move away', 'move away from', 'move back', 'move toward', 'move towards', 'hand over',
+            'pass to', 'hold still', 'hold in place', 'let go of', 'take hold of', 'wipe off', 'wipe down',
+            'wipe away', 'press down', 'brush off', 'brush away', 'clean up', 'rinse off', 'wash off',
+            'fold over', 'fold up', 'roll up', 'roll out', 'turn over', 'turn on', 'turn off', 'switch on',
+            'switch off', 'slide out', 'slide in', 'lift up', 'drop in', 'pour out', 'pour in', 'fill up',
+            'throw away', 'wrap around', 'screw in', 'unscrew from', 'plug in', 'unplug from', 'line up',
+            'separate out', 'spread out', 'shake off', 'tuck in', 'tie up', 'cut off', 'cut out', 'trim off',
+            'open up', 'close up', 'snap on', 'snap off', 'clip on', 'clip off', 'pull apart', 'push together',
+            'pick out', 'sort out', 'rub in', 'scrape off', 'peel off', 'pat dry', 'dab on', 'get hold of'
         ];
         for (const phrase of phrases) {
             const [base, ...particle] = phrase.split(' ');
             const forms = entries.get(base) || regularForms(base);
-            entries.set(phrase, Object.freeze(forms.map(form=>form+' '+particle.join(' '))));
+            entries.set(phrase, Object.freeze(forms.map(form => form + ' ' + particle.join(' '))));
         }
         const actionForms = new Set([...entries.values()].flat());
         const words = text => String(text || '').toLowerCase().match(/[a-z0-9]+(?:['’-][a-z0-9]+)*/g) || [];
@@ -2163,19 +1842,19 @@
             // Exclude punctuation boundaries and never merge different clips.
             for (const caption of [activeCaption, ...(captions || [])]) {
                 for (const clause of String(caption || '').split(/[.;!?:\n]/)) {
-                    const tokens=words(clause);
-                    for (let i=0;i<tokens.length;i++) {
+                    const tokens = words(clause);
+                    for (let i = 0; i < tokens.length; i++) {
                         if (!eligible(tokens[i])) continue;
-                        for (const [side,index] of [['before',i-1],['after',i+1],['before2',i-2],['after2',i+2]]) {
-                            if (index<0 || index>=tokens.length) continue;
-                            const key=side+':'+tokens[i]+':'+tokens[index];
-                            neighbors.set(key,(neighbors.get(key)||0)+1);
+                        for (const [side, index] of [['before', i - 1], ['after', i + 1], ['before2', i - 2], ['after2', i + 2]]) {
+                            if (index < 0 || index >= tokens.length) continue;
+                            const key = side + ':' + tokens[i] + ':' + tokens[index];
+                            neighbors.set(key, (neighbors.get(key) || 0) + 1);
                         }
                     }
                 }
             }
             for (const caption of captions || []) {
-                for (const word of new Set(words(caption).filter(eligible))) counts.set(word,(counts.get(word)||0)+1);
+                for (const word of new Set(words(caption).filter(eligible))) counts.set(word, (counts.get(word) || 0) + 1);
                 const parsed = splitCaptionVocabulary(caption);
                 for (const object of parsed.objects) objects.add(object);
                 for (const action of parsed.actions) actions.add(action);
@@ -2188,159 +1867,165 @@
             return { current, counts, objects, actions, objectWords, neighbors };
         }
         function actionSlot(tokens, index) {
-            const before=tokens.slice(0,index).join(' ');
+            const before = tokens.slice(0, index).join(' ');
             return /(?:^|\s)(?:left|right|both) hands?$/.test(before) ||
                 /(?:^|\s)(?:left|right|both) hands? (?:is|are|was|were)$/.test(before);
         }
-        function evidence(word, context, tokens=[], index=-1) {
-            let nearby=0;
-            for (const [side,j] of [['before',index-1],['after',index+1],['before2',index-2],['after2',index+2]]) {
-                if (j<0 || j>=tokens.length) continue;
-                if (context.neighbors?.has(side+':'+word+':'+tokens[j])) nearby++;
+        function evidence(word, context, tokens = [], index = -1) {
+            let nearby = 0;
+            for (const [side, j] of [['before', index - 1], ['after', index + 1], ['before2', index - 2], ['after2', index + 2]]) {
+                if (j < 0 || j >= tokens.length) continue;
+                if (context.neighbors?.has(side + ':' + word + ':' + tokens[j])) nearby++;
             }
             return (context.current.has(word) ? 8 : 0) +
-                Math.min(4, (context.counts.get(word)||0)*2) +
+                Math.min(4, (context.counts.get(word) || 0) * 2) +
                 (context.objectWords.has(word) ? 3 : 0) +
                 (actionForms.has(word) ? 3 : 0) + Math.min(3, nearby);
         }
         // Narrow explicit confusion pairs from the user's reported STT errors.
         // A pair is only usable when its destination is supported by this video.
         // These are bidirectional contextual hints, not unconditional aliases.
-        const confusionPairs = new Set(['port:pot','pot:port','picture:pitcher','pitcher:picture']);
-        function editDistance(a,b) {
-            let prev=Array.from({length:b.length+1},(_,i)=>i);
-            for(let i=1;i<=a.length;i++){
-                const row=[i];
-                for(let j=1;j<=b.length;j++)row[j]=Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]!==b[j-1]));
-                prev=row;
+        const confusionPairs = new Set(['port:pot', 'pot:port', 'picture:pitcher', 'pitcher:picture']);
+        function editDistance(a, b) {
+            let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+            for (let i = 1; i <= a.length; i++) {
+                const row = [i];
+                for (let j = 1; j <= b.length; j++)row[j] = Math.min(row[j - 1] + 1, prev[j] + 1, prev[j - 1] + (a[i - 1] !== b[j - 1]));
+                prev = row;
             }
             return prev[b.length];
         }
         // Lightweight English phonetic skeleton for local candidate filtering.
         // Deliberately no broad vowel-only fuzzy replacement of short words.
         function phoneticKey(word) {
-            return word.toLowerCase().replace(/^(?:kn|gn)/,'n').replace(/^wr/,'r')
-                .replace(/ph/g,'f').replace(/tch/g,'ch').replace(/ck/g,'k')
-                .replace(/qu/g,'kw').replace(/c(?=[eiy])/g,'s').replace(/c(?!h)/g,'k')
-                .replace(/ch/g,'X').replace(/sh/g,'Y').replace(/th/g,'Z')
-                .replace(/[aeiouy]/g,'').replace(/(.)\1+/g,'$1');
+            return word.toLowerCase().replace(/^(?:kn|gn)/, 'n').replace(/^wr/, 'r')
+                .replace(/ph/g, 'f').replace(/tch/g, 'ch').replace(/ck/g, 'k')
+                .replace(/qu/g, 'kw').replace(/c(?=[eiy])/g, 's').replace(/c(?!h)/g, 'k')
+                .replace(/ch/g, 'X').replace(/sh/g, 'Y').replace(/th/g, 'Z')
+                .replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1');
         }
-        function similar(old,next) {
-            if (confusionPairs.has(old+':'+next)) return true;
-            if (Math.abs(old.length-next.length)>2) return false;
-            const d=editDistance(old,next);
-            return d<=1 || (Math.min(old.length,next.length)>=5 && d<=2);
+        function similar(old, next) {
+            if (confusionPairs.has(old + ':' + next)) return true;
+            if (Math.abs(old.length - next.length) > 2) return false;
+            const d = editDistance(old, next);
+            return d <= 1 || (Math.min(old.length, next.length) >= 5 && d <= 2);
         }
-        const supported = (word,context) => context.current.has(word) ||
+        const supported = (word, context) => context.current.has(word) ||
             context.counts.has(word) || actionForms.has(word);
         // Protect currently supported words even if a different word occurs
         // more often. A correction never changes a known action form or tense.
-        function alternativeGain(old,next,context,tokens,index){
-            if (!eligible(old)||!eligible(next)||supported(old,context)||!similar(old,next)) return 0;
-            const hasVideo=context.current.has(next)||context.counts.has(next);
-            const inAction=actionSlot(tokens,index)&&actionForms.has(next);
-            if (!hasVideo&&!inAction) return 0;
-            return evidence(next,context,tokens,index)-evidence(old,context,tokens,index)+(inAction?4:0);
+        function alternativeGain(old, next, context, tokens, index) {
+            if (!eligible(old) || !eligible(next) || supported(old, context) || !similar(old, next)) return 0;
+            const hasVideo = context.current.has(next) || context.counts.has(next);
+            const inAction = actionSlot(tokens, index) && actionForms.has(next);
+            if (!hasVideo && !inAction) return 0;
+            return evidence(next, context, tokens, index) - evidence(old, context, tokens, index) + (inAction ? 4 : 0);
         }
         function lexicalTokens(text) {
-            return [...String(text||'').matchAll(/[a-z0-9]+(?:['’-][a-z0-9]+)*/gi)]
-                .map(m=>({raw:m[0],word:m[0].toLowerCase(),index:m.index}));
+            return [...String(text || '').matchAll(/[a-z0-9]+(?:['’-][a-z0-9]+)*/gi)]
+                .map(m => ({ raw: m[0], word: m[0].toLowerCase(), index: m.index }));
         }
-        function caseLike(old,next) {
-            if (old.length>1 && old===old.toUpperCase()) return next.toUpperCase();
-            if (old[0]===old[0].toUpperCase()) return next[0].toUpperCase()+next.slice(1);
+        function caseLike(old, next) {
+            if (old.length > 1 && old === old.toUpperCase()) return next.toUpperCase();
+            if (old[0] === old[0].toUpperCase()) return next[0].toUpperCase() + next.slice(1);
             return next;
         }
         // Only supported VIDEO words may be invented as a fallback when
         // Chromium supplies no viable alternative. Exact pair or long, close
         // phonetic match; short unlisted words, grammar, plurality, and known
         // primary words are never auto-rewritten. Require a unique winner.
-        function inferOne(text,context,actionPrefix='') {
-            const spans=lexicalTokens(text), tokens=spans.map(t=>t.word);
-            const prefixWords=words(actionPrefix);
-            const combined=[...prefixWords,...tokens];
-            const pool=[...new Set([...context.current,...context.counts.keys()])];
-            const matches=[];
-            for(let i=0;i<spans.length;i++){
-                const old=spans[i].word;
-                if (!eligible(old)||supported(old,context)||old.length>30) continue;
-                const j=i+prefixWords.length;
-                const key=phoneticKey(old);
-                const plausible=[];
-                for(const next of pool){
-                    if (!eligible(next)||next===old||next.length>30) continue;
-                    const pair=confusionPairs.has(old+':'+next);
+        function inferOne(text, context, actionPrefix = '') {
+            const spans = lexicalTokens(text), tokens = spans.map(t => t.word);
+            const prefixWords = words(actionPrefix);
+            const combined = [...prefixWords, ...tokens];
+            const pool = [...new Set([...context.current, ...context.counts.keys()])];
+            const matches = [];
+            for (let i = 0; i < spans.length; i++) {
+                const old = spans[i].word;
+                if (!eligible(old) || supported(old, context) || old.length > 30) continue;
+                const j = i + prefixWords.length;
+                const key = phoneticKey(old);
+                const plausible = [];
+                for (const next of pool) {
+                    if (!eligible(next) || next === old || next.length > 30) continue;
+                    const pair = confusionPairs.has(old + ':' + next);
                     // Preserve common inflection boundaries for general fallback.
-                    const suffix=w=>(w.match(/(?:ing|ed|s)$/)||[''])[0];
-                    const close=!pair && Math.min(old.length,next.length)>=6 && key.length>=3 &&
-                        key===phoneticKey(next) && suffix(old)===suffix(next) &&
-                        Math.abs(old.length-next.length)<=2 && editDistance(old,next)<=2;
-                    if(!pair&&!close) continue;
-                    const object=context.objectWords.has(next);
-                    const inAction=actionSlot(combined,j)&&actionForms.has(next);
-                    if(!object&&!inAction) continue;
+                    const suffix = w => (w.match(/(?:ing|ed|s)$/) || [''])[0];
+                    const close = !pair && Math.min(old.length, next.length) >= 6 && key.length >= 3 &&
+                        key === phoneticKey(next) && suffix(old) === suffix(next) &&
+                        Math.abs(old.length - next.length) <= 2 && editDistance(old, next) <= 2;
+                    if (!pair && !close) continue;
+                    const object = context.objectWords.has(next);
+                    const inAction = actionSlot(combined, j) && actionForms.has(next);
+                    if (!object && !inAction) continue;
                     // The explicit confusion pairs can use neighboring clips;
                     // general inference needs active-caption support OR repeated video evidence.
-                    if(!pair&&!context.current.has(next)&&(context.counts.get(next)||0)<2) continue;
-                    const score=evidence(next,context,combined,j)+(pair?5:0)+(inAction?3:0);
-                    if(score>=8) plausible.push({next,score});
+                    if (!pair && !context.current.has(next) && (context.counts.get(next) || 0) < 2) continue;
+                    const score = evidence(next, context, combined, j) + (pair ? 5 : 0) + (inAction ? 3 : 0);
+                    if (score >= 8) plausible.push({ next, score });
                 }
-                plausible.sort((a,b)=>b.score-a.score||a.next.localeCompare(b.next));
-                if(plausible.length)VoiceTrace.emit('PHONETIC_MATCH',()=>({word:old,plausible,unique:plausible.length===1}));
+                plausible.sort((a, b) => b.score - a.score || a.next.localeCompare(b.next));
+                if (plausible.length) VoiceTrace.emit('PHONETIC_MATCH', () => ({ word: old, plausible, unique: plausible.length === 1 }));
                 // Two plausible destinations: never guess, even with a big score gap.
-                if(plausible.length===1) matches.push({span:spans[i],...plausible[0]});
+                if (plausible.length === 1) matches.push({ span: spans[i], ...plausible[0] });
             }
             // Only ONE inferred word per utterance. Multi-word changes require
             // actual recognition alternatives or an explicit spelling.
-            if(matches.length!==1) return {text,source:'final-0',edits:[]};
-            const {span,next,score}=matches[0];
-            return {text:text.slice(0,span.index)+caseLike(span.raw,next)+text.slice(span.index+span.raw.length),
-                source:'phonetic-context',gain:score,edits:[{from:span.raw,to:next}]};
+            if (matches.length !== 1) return { text, source: 'final-0', edits: [] };
+            const { span, next, score } = matches[0];
+            return {
+                text: text.slice(0, span.index) + caseLike(span.raw, next) + text.slice(span.index + span.raw.length),
+                source: 'phonetic-context', gain: score, edits: [{ from: span.raw, to: next }]
+            };
         }
         // Rank actual recognizer alternatives first, then narrow phonetic
         // fallback. Up to two independently supported token differences; no
         // changes to protected controls, quantities, or already-known words.
-        function choose(alternatives, context, options={}) {
-            const result=chooseImpl(alternatives,context,options);
-            VoiceTrace.emit('VOCABULARY_CHOICE',()=>({alternatives,options,
-                context:context?{currentTerms:context.current?.size,objects:context.objects?.size,
-                    actions:context.actions?.size,personalEntries:context.personal?.length??0,
-                    slotKind:context.slotKind}:null,chosen:result}));
+        function choose(alternatives, context, options = {}) {
+            const result = chooseImpl(alternatives, context, options);
+            VoiceTrace.emit('VOCABULARY_CHOICE', () => ({
+                alternatives, options,
+                context: context ? {
+                    currentTerms: context.current?.size, objects: context.objects?.size,
+                    actions: context.actions?.size, personalEntries: context.personal?.length ?? 0,
+                    slotKind: context.slotKind
+                } : null, chosen: result
+            }));
             return result;
         }
-        function chooseImpl(alternatives, context, { actionPrefix='', infer=true, kind=null }={}) {
+        function chooseImpl(alternatives, context, { actionPrefix = '', infer = true, kind = null } = {}) {
             const first = String(alternatives?.[0] || '');
-            const original = words(first), prefix=words(actionPrefix);
+            const original = words(first), prefix = words(actionPrefix);
             // Explicit spell/literal commands are never rewritten or promoted
             // from a lower-ranked transcript.
-            if (!context || !original.length || VoiceSpelling.isSpecial(first)) return {text:first,source:'final-0',edits:[]};
-            let best = { text:first, source:'final-0', gain:0, edits:[] };
-            let tied=false;
-            for (let i=1; i<alternatives.length; i++) {
+            if (!context || !original.length || VoiceSpelling.isSpecial(first)) return { text: first, source: 'final-0', edits: [] };
+            let best = { text: first, source: 'final-0', gain: 0, edits: [] };
+            let tied = false;
+            for (let i = 1; i < alternatives.length; i++) {
                 const candidate = String(alternatives[i]), tokens = words(candidate);
-                if (VoiceSpelling.isSpecial(candidate)||tokens.length!==original.length) continue;
-                const diff = tokens.map((word,j)=>word!==original[j]?j:-1).filter(j=>j>=0);
-                if (diff.length<1||diff.length>2) continue;
-                const combined=[...prefix,...tokens];
-                const gains=diff.map(j=>alternativeGain(original[j],tokens[j],context,combined,prefix.length+j));
-                VoiceTrace.emit('VOCABULARY_SCORE',()=>({candidate,index:i,differences:diff.map((j,k)=>({from:original[j],to:tokens[j],gain:gains[k]})),eligible:gains.every(g=>g>=5)}));
-                if(gains.some(gain=>gain<5)) continue;
-                const gain=gains.reduce((a,b)=>a+b,0);
-                if(gain>best.gain){
-                    best={text:candidate,source:'vocabulary-final-'+i,gain,edits:diff.map(j=>({from:original[j],to:tokens[j]}))};
-                    tied=false;
-                }else if(gain===best.gain&&words(candidate).join(' ')!==words(best.text).join(' ')) tied=true;
+                if (VoiceSpelling.isSpecial(candidate) || tokens.length !== original.length) continue;
+                const diff = tokens.map((word, j) => word !== original[j] ? j : -1).filter(j => j >= 0);
+                if (diff.length < 1 || diff.length > 2) continue;
+                const combined = [...prefix, ...tokens];
+                const gains = diff.map(j => alternativeGain(original[j], tokens[j], context, combined, prefix.length + j));
+                VoiceTrace.emit('VOCABULARY_SCORE', () => ({ candidate, index: i, differences: diff.map((j, k) => ({ from: original[j], to: tokens[j], gain: gains[k] })), eligible: gains.every(g => g >= 5) }));
+                if (gains.some(gain => gain < 5)) continue;
+                const gain = gains.reduce((a, b) => a + b, 0);
+                if (gain > best.gain) {
+                    best = { text: candidate, source: 'vocabulary-final-' + i, gain, edits: diff.map(j => ({ from: original[j], to: tokens[j] })) };
+                    tied = false;
+                } else if (gain === best.gain && words(candidate).join(' ') !== words(best.text).join(' ')) tied = true;
             }
-            if(tied) {
-                VoiceTrace.emit('VOCABULARY_TIE',()=>({primary:first,reason:'equal gain; retaining primary'}));
-                return {text:first,source:'final-0',edits:[]};
+            if (tied) {
+                VoiceTrace.emit('VOCABULARY_TIE', () => ({ primary: first, reason: 'equal gain; retaining primary' }));
+                return { text: first, source: 'final-0', edits: [] };
             }
-            if(best.edits.length) return best;
-            if(infer&&context.personal?.length){
-                const remembered=VoicePersonalMemory.correct(first,context,{actionPrefix,kind});
-                if(remembered)return remembered;
+            if (best.edits.length) return best;
+            if (infer && context.personal?.length) {
+                const remembered = VoicePersonalMemory.correct(first, context, { actionPrefix, kind });
+                if (remembered) return remembered;
             }
-            return infer ? inferOne(first,context,actionPrefix) : best;
+            return infer ? inferOne(first, context, actionPrefix) : best;
         }
         return Object.freeze({ entries, actionForms, build, choose, words, eligible, similar, phoneticKey, actionSlot });
     })();
@@ -2349,90 +2034,90 @@
     // v1.0.6 one-utterance spelling; no new persistent mode or network service.
     // Letter names and standard NATO words are only interpreted after "spell".
     const VoiceSpelling = (() => {
-        const nato='alfa bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu'.split(' ');
-        const names={
-            ay:'a',aye:'a',bee:'b',be:'b',cee:'c',see:'c',sea:'c',dee:'d',ee:'e',eff:'f',
-            gee:'g',aitch:'h',hitch:'h',eye:'i',jay:'j',kay:'k',el:'l',ell:'l',em:'m',en:'n',
-            oh:'o',owe:'o',pee:'p',pea:'p',cue:'q',queue:'q',ar:'r',are:'r',ess:'s',tee:'t',
-            tea:'t',you:'u',vee:'v',ex:'x',why:'y',zee:'z',zed:'z',alpha:'a',juliet:'j',whisky:'w'
+        const nato = 'alfa bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu'.split(' ');
+        const names = {
+            ay: 'a', aye: 'a', bee: 'b', be: 'b', cee: 'c', see: 'c', sea: 'c', dee: 'd', ee: 'e', eff: 'f',
+            gee: 'g', aitch: 'h', hitch: 'h', eye: 'i', jay: 'j', kay: 'k', el: 'l', ell: 'l', em: 'm', en: 'n',
+            oh: 'o', owe: 'o', pee: 'p', pea: 'p', cue: 'q', queue: 'q', ar: 'r', are: 'r', ess: 's', tee: 't',
+            tea: 't', you: 'u', vee: 'v', ex: 'x', why: 'y', zee: 'z', zed: 'z', alpha: 'a', juliet: 'j', whisky: 'w'
         };
-        nato.forEach((word,i)=>names[word]=String.fromCharCode(97+i));
-        const isSpecial=text=>/^\s*(?:spell|literal)(?=$|[\s:.,!?])/i.test(String(text||''));
-        function read(text,{requireEnd=false}={}) {
-            const raw=String(text||'').trim();
-            const m=raw.match(/^(spell|literal)(?=$|[\s:.,!?])[\s:,.!?]*(.*)$/i);
-            if(!m)return null;
+        nato.forEach((word, i) => names[word] = String.fromCharCode(97 + i));
+        const isSpecial = text => /^\s*(?:spell|literal)(?=$|[\s:.,!?])/i.test(String(text || ''));
+        function read(text, { requireEnd = false } = {}) {
+            const raw = String(text || '').trim();
+            const m = raw.match(/^(spell|literal)(?=$|[\s:.,!?])[\s:,.!?]*(.*)$/i);
+            if (!m) return null;
             // Literal means raw recognized text (still inserted with existing
             // caption spacing/casing). Never reinterpret it as another command.
-            if(m[1].toLowerCase()==='literal') return m[2].trim()
-                ? {ok:true,text:m[2].trim(),kind:'literal'}
-                : {ok:false,message:'Say "literal" followed by the words to insert.'};
-            let payload=m[2].trim();
-            const ending=/(?:^|\s)(?:end spell|end spelling|done spelling)[.!?]*$/i;
-            if(requireEnd&&!ending.test(payload)) return {ok:false,message:'Auto spelling needs "end spell" in the same utterance. Nothing inserted.'};
-            payload=payload.replace(ending,'').trim();
-            if(!payload) return {ok:false,message:'Say "spell P O T" or "spell Papa Oscar Tango".'};
+            if (m[1].toLowerCase() === 'literal') return m[2].trim()
+                ? { ok: true, text: m[2].trim(), kind: 'literal' }
+                : { ok: false, message: 'Say "literal" followed by the words to insert.' };
+            let payload = m[2].trim();
+            const ending = /(?:^|\s)(?:end spell|end spelling|done spelling)[.!?]*$/i;
+            if (requireEnd && !ending.test(payload)) return { ok: false, message: 'Auto spelling needs "end spell" in the same utterance. Nothing inserted.' };
+            payload = payload.replace(ending, '').trim();
+            if (!payload) return { ok: false, message: 'Say "spell P O T" or "spell Papa Oscar Tango".' };
             // Accept separated letters, phonetic alphabet, or an uppercase
             // compact token like P-O-T/POT. Lowercase unseparated words are
             // rejected: they may be the very STT error that prompted spelling.
-            const parts=payload.replace(/\bx[\s-]+ray\b/gi,'xray')
-                .replace(/[.,;:!?-]+/g,' ').trim().split(/\s+/);
-            const letter=token=>/^[a-z]$/i.test(token)?token.toLowerCase():Object.hasOwn(names,token.toLowerCase())?names[token.toLowerCase()]:null;
-            let result='';
-            for(let i=0;i<parts.length;i++){
-                const original=parts[i], token=original.toLowerCase();
-                if(token==='double'&&/^(?:u|you)$/.test(parts[i+1]?.toLowerCase()||'')){
-                    result+='w';i++;continue;
+            const parts = payload.replace(/\bx[\s-]+ray\b/gi, 'xray')
+                .replace(/[.,;:!?-]+/g, ' ').trim().split(/\s+/);
+            const letter = token => /^[a-z]$/i.test(token) ? token.toLowerCase() : Object.hasOwn(names, token.toLowerCase()) ? names[token.toLowerCase()] : null;
+            let result = '';
+            for (let i = 0; i < parts.length; i++) {
+                const original = parts[i], token = original.toLowerCase();
+                if (token === 'double' && /^(?:u|you)$/.test(parts[i + 1]?.toLowerCase() || '')) {
+                    result += 'w'; i++; continue;
                 }
-                if(token==='double'||token==='triple'){
-                    const next=letter(parts[++i]||'');
-                    if(!next)return {ok:false,message:'Unclear repeated letter. Spell again, preferably using NATO words.'};
-                    result+=next.repeat(token==='double'?2:3);continue;
+                if (token === 'double' || token === 'triple') {
+                    const next = letter(parts[++i] || '');
+                    if (!next) return { ok: false, message: 'Unclear repeated letter. Spell again, preferably using NATO words.' };
+                    result += next.repeat(token === 'double' ? 2 : 3); continue;
                 }
-                if(token==='space'||token==='hyphen'||token==='apostrophe'){
-                    result+=({space:' ',hyphen:'-',apostrophe:"'"})[token];continue;
+                if (token === 'space' || token === 'hyphen' || token === 'apostrophe') {
+                    result += ({ space: ' ', hyphen: '-', apostrophe: "'" })[token]; continue;
                 }
-                const l=letter(original);
-                if(l)result+=l;
-                else if(/^[A-Z]{2,24}$/.test(original))result+=original.toLowerCase();
-                else return {ok:false,message:'Unclear letter "'+original+'". Nothing inserted; spell letters separately or use NATO words.'};
+                const l = letter(original);
+                if (l) result += l;
+                else if (/^[A-Z]{2,24}$/.test(original)) result += original.toLowerCase();
+                else return { ok: false, message: 'Unclear letter "' + original + '". Nothing inserted; spell letters separately or use NATO words.' };
             }
-            if(result.length>48||! /^[a-z]+(?:[ '\-][a-z]+)*$/.test(result))return {ok:false,message:'Invalid spelling sequence. Nothing inserted.'};
-            return {ok:true,text:result,kind:'spell'};
+            if (result.length > 48 || ! /^[a-z]+(?:[ '\-][a-z]+)*$/.test(result)) return { ok: false, message: 'Invalid spelling sequence. Nothing inserted.' };
+            return { ok: true, text: result, kind: 'spell' };
         }
-        function apply(text,bridge,options={}) {
-            const parsed=read(text,options);
-            if(parsed)VoiceTrace.emit('SPELLING',()=>({input:text,parsed,options}));
-            if(!parsed)return null;
-            if(!parsed.ok){bridge.status(parsed.message);return false;}
+        function apply(text, bridge, options = {}) {
+            const parsed = read(text, options);
+            if (parsed) VoiceTrace.emit('SPELLING', () => ({ input: text, parsed, options }));
+            if (!parsed) return null;
+            if (!parsed.ok) { bridge.status(parsed.message); return false; }
             // Existing insertion/selection and undo path; never dispatch the
             // resulting word (even if "submit", "error", "undo") as a command.
-            if(bridge.dictateText(parsed.text)===false)return false;
-            bridge.status((parsed.kind==='spell'?'Spelled: ':'Literal: ')+parsed.text);
+            if (bridge.dictateText(parsed.text) === false) return false;
+            bridge.status((parsed.kind === 'spell' ? 'Spelled: ' : 'Literal: ') + parsed.text);
             return true;
         }
-        return Object.freeze({isSpecial,read,apply});
+        return Object.freeze({ isSpecial, read, apply });
     })();
 
     function chipPrefix(text, caret, phrase) {
-        const left=String(text).slice(0,caret);
+        const left = String(text).slice(0, caret);
         if (!left || /\s$/.test(left)) return 0;
-        const match=left.match(/\b[a-z][a-z0-9'’ -]{0,70}$/i);
+        const match = left.match(/\b[a-z][a-z0-9'’ -]{0,70}$/i);
         if (!match) return 0;
-        const tail=match[0], lower=phrase.toLowerCase();
-        const phraseStarts=[lower,...[...lower.matchAll(/\s+/g)].map(m=>lower.slice(m.index+m[0].length))];
+        const tail = match[0], lower = phrase.toLowerCase();
+        const phraseStarts = [lower, ...[...lower.matchAll(/\s+/g)].map(m => lower.slice(m.index + m[0].length))];
         // Consider suffixes beginning on word boundaries, including partial
         // multi-word terms. Never replace earlier unrelated caption text.
-        const indexes=[0,...[...tail.matchAll(/\s+/g)].map(m=>m.index+m[0].length)];
-        return Math.max(0,...indexes.map(i=>tail.slice(i)).filter(x=>x.length>0&&phraseStarts.some(part=>part.startsWith(x.toLowerCase()))).map(x=>x.length));
+        const indexes = [0, ...[...tail.matchAll(/\s+/g)].map(m => m.index + m[0].length)];
+        return Math.max(0, ...indexes.map(i => tail.slice(i)).filter(x => x.length > 0 && phraseStarts.some(part => part.startsWith(x.toLowerCase()))).map(x => x.length));
     }
-    function insertCaptionChip(value, start, end, chip, completePrefix=true) {
-        const text=String(value), phrase=String(chip);
-        start=Math.max(0,Math.min(text.length,start)); end=Math.max(start,Math.min(text.length,end));
-        if (completePrefix && start===end) start-=chipPrefix(text,start,phrase);
-        let left=text.slice(0,start), right=text.slice(end);
+    function insertCaptionChip(value, start, end, chip, completePrefix = true) {
+        const text = String(value), phrase = String(chip);
+        start = Math.max(0, Math.min(text.length, start)); end = Math.max(start, Math.min(text.length, end));
+        if (completePrefix && start === end) start -= chipPrefix(text, start, phrase);
+        let left = text.slice(0, start), right = text.slice(end);
         // Move sentence-ending punctuation forward when appending a non-template chip after a full stop.
-        if (completePrefix && start===end && !/^\s*(?:left|right|both)[ \t]+hands?[ \t]*:/i.test(phrase) &&
+        if (completePrefix && start === end && !/^\s*(?:left|right|both)[ \t]+hands?[ \t]*:/i.test(phrase) &&
             (!right || /^[\s\n]|^(?:left|right|both)[ \t]+hands?[ \t]*:/i.test(right))) {
             const pm = left.match(/^([\s\S]*?[^.])([.!?])([ \t]*)$/);
             if (pm) {
@@ -2445,55 +2130,57 @@
                 return { text: out, start: leftCore.length + leading.length + withPunct.length };
             }
         }
-        const leading=left && !/[\s(\[\-/]$/.test(left) && !/^([.,;:!?)]|\s)/.test(phrase) ? ' ' : '';
-        const trailing=right && !/^[\s.,;:!?)]/.test(right) && !/\s$/.test(phrase) ? ' ' :
+        const leading = left && !/[\s(\[\-/]$/.test(left) && !/^([.,;:!?)]|\s)/.test(phrase) ? ' ' : '';
+        const trailing = right && !/^[\s.,;:!?)]/.test(right) && !/\s$/.test(phrase) ? ' ' :
             !right && completePrefix && !/[\s.!?]$/.test(phrase) ? ' ' : '';
-        const patch=leading+phrase+trailing;
-        return {text:left+patch+right,start:start+patch.length};
+        const patch = leading + phrase + trailing;
+        return { text: left + patch + right, start: start + patch.length };
     }
 
     // v1.0.11: observational diagnostics only. No new storage, network, or
     // recognition decisions. Each entry is a JSON string for easy copying.
     const VoiceTrace = (() => {
-        let sequence=0, serial=0, activeId=null, routeDepth=0;
-        function emit(event, fields=()=>({})) {
+        let sequence = 0, serial = 0, activeId = null, routeDepth = 0;
+        function emit(event, fields = () => ({})) {
             if (!VOICE_DEBUG) return;
             try {
-                console.log('[LABOUR Trace]['+event+'] '+JSON.stringify({
-                    version:'1.1.6', seq:++sequence, time:new Date().toISOString(),
-                    utterance:activeId, ...(typeof fields==='function'?fields():fields)
+                console.log('[LABOUR Trace][' + event + '] ' + JSON.stringify({
+                    version: '1.1.6', seq: ++sequence, time: new Date().toISOString(),
+                    utterance: activeId, ...(typeof fields === 'function' ? fields() : fields)
                 }));
-            } catch {} // Logging must never interrupt annotation.
+            } catch { } // Logging must never interrupt annotation.
         }
         function state(c) {
-            return {mode:c.mode,listenType:c.listenType,session:c.localSessionEpoch,context:c.localContextId,
-                clip:c.annotator?.active??null,pttHeld:c.pttHeld,pttFlushing:c.pttFlushing,
-                borrowed:c.pttBorrowedContinuous,directInsert:c.pttDirectInsert,
-                oneShot:c.dictateOneShot};
+            return {
+                mode: c.mode, listenType: c.listenType, session: c.localSessionEpoch, context: c.localContextId,
+                clip: c.annotator?.active ?? null, pttHeld: c.pttHeld, pttFlushing: c.pttFlushing,
+                borrowed: c.pttBorrowedContinuous, directInsert: c.pttDirectInsert,
+                oneShot: c.dictateOneShot
+            };
         }
         function snapshot(c) {
-            const out=state(c);
+            const out = state(c);
             try {
-                const target=c._activeCaptionField?.();
-                if(target) {
-                    out.caption=target.field.value;
-                    out.field=target.overlay?'overlay':'native';
-                    out.fieldClip=target.clipNumber??out.clip;
-                    out.selection=[target.field.selectionStart,target.field.selectionEnd];
-                } else if(typeof c.getCaptionText==='function') out.caption=c.getCaptionText();
-            } catch {}
+                const target = c._activeCaptionField?.();
+                if (target) {
+                    out.caption = target.field.value;
+                    out.field = target.overlay ? 'overlay' : 'native';
+                    out.fieldClip = target.clipNumber ?? out.clip;
+                    out.selection = [target.field.selectionStart, target.field.selectionEnd];
+                } else if (typeof c.getCaptionText === 'function') out.caption = c.getCaptionText();
+            } catch { }
             return out;
         }
-        function scope(fn, {route=false,id=null}={}) {
-            if(!VOICE_DEBUG)return fn();
-            const previous=activeId;
-            if(id!==null)activeId=id;
-            else if(activeId===null)activeId=++serial;
-            if(route)routeDepth++;
-            try{return fn();}finally{if(route)routeDepth--;activeId=previous;}
+        function scope(fn, { route = false, id = null } = {}) {
+            if (!VOICE_DEBUG) return fn();
+            const previous = activeId;
+            if (id !== null) activeId = id;
+            else if (activeId === null) activeId = ++serial;
+            if (route) routeDepth++;
+            try { return fn(); } finally { if (route) routeDepth--; activeId = previous; }
         }
-        function match(fields) { if(routeDepth)emit('TARGET_MATCH',fields); }
-        return Object.freeze({emit,state,snapshot,scope,match,id:()=>activeId});
+        function match(fields) { if (routeDepth) emit('TARGET_MATCH', fields); }
+        return Object.freeze({ emit, state, snapshot, scope, match, id: () => activeId });
     })();
 
     // Exchange the two explicitly labelled action bodies, not the hand
@@ -2505,7 +2192,7 @@
             headings.some(h => h[1].toLowerCase() === 'both')) return null;
 
         const sections = headings.map((heading, i) => {
-            const body = value.slice(heading.index + heading[0].length, headings[i+1]?.index ?? value.length);
+            const body = value.slice(heading.index + heading[0].length, headings[i + 1]?.index ?? value.length);
             return {
                 heading: heading[0], before: body.match(/^\s*/)[0],
                 after: body.match(/\s*$/)[0], text: body.trim(),
@@ -2523,7 +2210,7 @@
             return /[.!?]$/.test(swapped) ? swapped : swapped + '.';
         };
         return value.slice(0, headings[0].index) + sections.map((section, i) =>
-            section.heading + (section.before || ' ') + flipHandReferences(sections[1-i].text) + section.after
+            section.heading + (section.before || ' ') + flipHandReferences(sections[1 - i].text) + section.after
         ).join('');
     }
 
@@ -2533,69 +2220,71 @@
     // hand options, or learn pronunciation from copied caption content.
     const VoiceHandCopy = (() => {
         const side = '(left|right|both)';
-        const hand = '(?:the\\s+)?'+side+'(?:\\s+hands?)?(?:\\s+(?:actions?|description|caption|text))?';
-        const destActions = '(?:the\\s+)?'+side+'\\s+hands?\\s+(?:actions?|description|caption|text)';
+        const hand = '(?:the\\s+)?' + side + '(?:\\s+hands?)?(?:\\s+(?:actions?|description|caption|text))?';
+        const destActions = '(?:the\\s+)?' + side + '\\s+hands?\\s+(?:actions?|description|caption|text)';
         const copyPrefix = '(?:please\\s+)?copy\\s+(?:(?:the\\s+)?actions?\\s+(?:of|from)\\s+|from\\s+)?';
-        const forward = new RegExp('^'+copyPrefix+hand+'\\s+(?:to|into|onto)\\s+'+hand+'$','i');
-        const reverse = new RegExp('^(?:please\\s+)?replace\\s+'+destActions+'\\s+with\\s+'+hand+'$','i');
+        const forward = new RegExp('^' + copyPrefix + hand + '\\s+(?:to|into|onto)\\s+' + hand + '$', 'i');
+        const reverse = new RegExp('^(?:please\\s+)?replace\\s+' + destActions + '\\s+with\\s+' + hand + '$', 'i');
         // Don't capture cross-clip copying ("copy left hand from previous").
         // Incomplete directional commands must not fall into dictation.
-        const incomplete = new RegExp('^'+copyPrefix+hand+'(?:\\s+(?:to|into|onto)(?:\\s+.*)?)?$','i');
+        const incomplete = new RegExp('^' + copyPrefix + hand + '(?:\\s+(?:to|into|onto)(?:\\s+.*)?)?$', 'i');
         function parse(raw) {
-            const text=VoiceCaptionOps.normalizeCommand(raw);
-            const f=text.match(forward), r=f?null:text.match(reverse);
-            if(!f&&!r) {
+            const text = VoiceCaptionOps.normalizeCommand(raw);
+            const f = text.match(forward), r = f ? null : text.match(reverse);
+            if (!f && !r) {
                 return incomplete.test(text)
-                    ? {ok:false,incomplete:true,message:'Specify both hands: "copy left hand to right hand" or "copy right hand to left hand".'}
+                    ? { ok: false, incomplete: true, message: 'Specify both hands: "copy left hand to right hand" or "copy right hand to left hand".' }
                     : null;
             }
-            const source=(f?f[1]:r[2]).toLowerCase(), target=(f?f[2]:r[1]).toLowerCase();
-            if(source==='both'||target==='both'||source===target)
-                return {ok:false,source,target,message:'Choose two different individual hands: left to right or right to left.'};
-            return {ok:true,source,target};
+            const source = (f ? f[1] : r[2]).toLowerCase(), target = (f ? f[2] : r[1]).toLowerCase();
+            if (source === 'both' || target === 'both' || source === target)
+                return { ok: false, source, target, message: 'Choose two different individual hands: left to right or right to left.' };
+            return { ok: true, source, target };
         }
-        function plan(caption,command) {
-            const text=String(caption||'');
-            if(!command?.ok)return {ok:false,message:command?.message||'Incomplete hand copy.'};
-            const {source,target}=command;
-            if(!['left','right'].includes(source)||!['left','right'].includes(target)||source===target)
-                return {ok:false,message:'Specify two different individual hands.'};
-            const headings=[...text.matchAll(/\b(left|right|both)[ \t]+hands?[ \t]*:/gi)];
-            if(headings.length!==2||text.slice(0,headings[0].index).trim()||
-                new Set(headings.map(h=>h[1].toLowerCase())).size!==2||
-                headings.some(h=>h[1].toLowerCase()==='both'))
-                return {ok:false,message:'Copy requires exactly one explicit Left hand and one Right hand section. No edit made.'};
-            const sections=headings.map((heading,i)=>{
-                const bodyStart=heading.index+heading[0].length, bodyEnd=headings[i+1]?.index??text.length;
-                const body=text.slice(bodyStart,bodyEnd), content=body.trim();
-                const start=bodyStart+body.match(/^\s*/)[0].length;
-                return {kind:heading[1].toLowerCase(),start,end:start+content.length,content};
+        function plan(caption, command) {
+            const text = String(caption || '');
+            if (!command?.ok) return { ok: false, message: command?.message || 'Incomplete hand copy.' };
+            const { source, target } = command;
+            if (!['left', 'right'].includes(source) || !['left', 'right'].includes(target) || source === target)
+                return { ok: false, message: 'Specify two different individual hands.' };
+            const headings = [...text.matchAll(/\b(left|right|both)[ \t]+hands?[ \t]*:/gi)];
+            if (headings.length !== 2 || text.slice(0, headings[0].index).trim() ||
+                new Set(headings.map(h => h[1].toLowerCase())).size !== 2 ||
+                headings.some(h => h[1].toLowerCase() === 'both'))
+                return { ok: false, message: 'Copy requires exactly one explicit Left hand and one Right hand section. No edit made.' };
+            const sections = headings.map((heading, i) => {
+                const bodyStart = heading.index + heading[0].length, bodyEnd = headings[i + 1]?.index ?? text.length;
+                const body = text.slice(bodyStart, bodyEnd), content = body.trim();
+                const start = bodyStart + body.match(/^\s*/)[0].length;
+                return { kind: heading[1].toLowerCase(), start, end: start + content.length, content };
             });
-            const from=sections.find(x=>x.kind===source), to=sections.find(x=>x.kind===target);
-            if(!from?.content||!to?.content)return {ok:false,message:'A source or destination hand action is empty. No edit made.'};
+            const from = sections.find(x => x.kind === source), to = sections.find(x => x.kind === target);
+            if (!from?.content || !to?.content) return { ok: false, message: 'A source or destination hand action is empty. No edit made.' };
             // Mirror explicit hand references only; preserve object names,
             // other directions ("left side"), wording, punctuation and tense.
-            const copied=from.content.replace(/\b(left|right)(?=[ \t-]+hands?\b)/gi,word=>{
-                const opposite=word.toLowerCase()==='left'?'right':'left';
-                if(word===word.toUpperCase())return opposite.toUpperCase();
-                if(word[0]===word[0].toUpperCase())return opposite[0].toUpperCase()+opposite.slice(1);
+            const copied = from.content.replace(/\b(left|right)(?=[ \t-]+hands?\b)/gi, word => {
+                const opposite = word.toLowerCase() === 'left' ? 'right' : 'left';
+                if (word === word.toUpperCase()) return opposite.toUpperCase();
+                if (word[0] === word[0].toUpperCase()) return opposite[0].toUpperCase() + opposite.slice(1);
                 return opposite;
             });
-            const updated=text.slice(0,to.start)+copied+text.slice(to.end);
-            return {ok:true,source,target,sourceBody:from.content,oldBody:to.content,copied,
-                changed:updated!==text,text:updated,caret:to.start+copied.length};
+            const updated = text.slice(0, to.start) + copied + text.slice(to.end);
+            return {
+                ok: true, source, target, sourceBody: from.content, oldBody: to.content, copied,
+                changed: updated !== text, text: updated, caret: to.start + copied.length
+            };
         }
-        function apply(caption,command,bridge) {
-            const result=plan(caption,command);
-            VoiceTrace.emit('HAND_COPY_PLAN',()=>({command,...result}));
-            if(!result.ok){bridge.status(result.message);return false;}
-            if(!result.changed){bridge.status('Destination already has the copied actions. Nothing changed.');return true;}
-            if(!bridge.applyCaptionText(result.text,{caret:result.caret,learnIntent:null}))return false;
+        function apply(caption, command, bridge) {
+            const result = plan(caption, command);
+            VoiceTrace.emit('HAND_COPY_PLAN', () => ({ command, ...result }));
+            if (!result.ok) { bridge.status(result.message); return false; }
+            if (!result.changed) { bridge.status('Destination already has the copied actions. Nothing changed.'); return true; }
+            if (!bridge.applyCaptionText(result.text, { caret: result.caret, learnIntent: null })) return false;
             bridge.setMode('COMMAND');
-            bridge.status('Copied '+result.source+' hand actions to '+result.target+' hand. Review the label; undo if needed.');
+            bridge.status('Copied ' + result.source + ' hand actions to ' + result.target + ' hand. Review the label; undo if needed.');
             return true;
         }
-        return Object.freeze({parse,plan,apply});
+        return Object.freeze({ parse, plan, apply });
     })();
 
     // =========================================================================
@@ -2648,7 +2337,7 @@
                 ['change left hand second object to brush', 'Number named direct objects in reading order (not tools, locations or pronouns).'],
                 ['change left hand object from comb occurrence two to brush', 'Change only the second exact occurrence of comb in that hand.'],
                 ['change left hand second action to lift', 'Change a specific action by its reading-order number. Split phrasal verbs and clear auxiliary chains are handled.'],
-                ['reverse left hand action', 'Reverse one action and its location, e.g. picks up from the ground ↔ puts on the ground.'],
+                ['reverse left hand action', 'Reverse one action and its location, e.g. picks up from the table ↔ places on the table.'],
                 ['reverse right hand second action / reverse left hand action for the cup', 'Choose by position or direct object. Say “reverse action” with the cursor inside the action.'],
                 ['reverse both hands action / reverse each hand action', 'Target the Both hands section or edit Left and Right together. Undo restores the original wording.'],
                 ['change right hand object from [old] to spell [letters]', 'Spell the replacement without dictionary inference; in Auto finish with "end spell".'],
@@ -2713,7 +2402,6 @@
                 ['Hold PageDown (or 🎙 Insert button)', 'Direct insert at cursor or replace selected text — no command needed!'],
                 ['stop dictate / command mode / cancel', 'Return to Command mode immediately'],
                 ['show commands / hide commands', 'Open or close this Voice Commands panel'],
-                ['start tutorial / open tutorial', 'Launch the interactive game tutorial anytime'],
                 ['stop listening / mic off', 'Turn off continuous Auto listening']
             ]
         },
@@ -2789,8 +2477,8 @@
             s = s.replace(/^(?:the|they|we|you|a|to|re)\s+move\b/i, 'remove');
             s = s.replace(/^(?:the|they|we|you|to)\s+(remove|delete|replace|select|cut|drop|fix|change|edit|update|rewrite)\b/i, '$1');
             // Repair "Place X with Y" -> "Replace X with Y" (dropped "re-" prefix in ASR)
-        s = s.replace(/^place\s+(?=.+?\s+with\s+.+)/i, 'replace ');
-        s = s.replace(/^(?:the|they|we|a|to|re)\s+places?(?:\s+is)?\b/i, 'replace');
+            s = s.replace(/^place\s+(?=.+?\s+with\s+.+)/i, 'replace ');
+            s = s.replace(/^(?:the|they|we|a|to|re)\s+places?(?:\s+is)?\b/i, 'replace');
             // The development trace contained 'Head left hand'. Only the exact command is repaired.
             s = s.replace(/^head\s+(left|right)\s+hands?$/i, 'add $1 hand');
             // Repair en-IN mishearings: "I did / And it / Add it / At it / It left|right|both" -> "edit ..."
@@ -2960,24 +2648,24 @@
 
             const exact = findExactPhraseSpan(src, target, fromIndex);
             if (exact) {
-                VoiceTrace.match(()=>({query,target,method:'exact',span:exact,fromIndex}));
+                VoiceTrace.match(() => ({ query, target, method: 'exact', span: exact, fromIndex }));
                 return exact;
             }
 
             for (const variant of numberQueryVariants(target)) {
                 const altMatch = findExactPhraseSpan(src, variant, fromIndex);
                 if (altMatch) {
-                    VoiceTrace.match(()=>({query,target,method:'number-variant',variant,span:altMatch,fromIndex}));
+                    VoiceTrace.match(() => ({ query, target, method: 'number-variant', variant, span: altMatch, fromIndex }));
                     return altMatch;
                 }
             }
 
             const fuzzy = findFuzzySpan(src, target);
             if (fuzzy) {
-                VoiceTrace.match(()=>({query,target,method:'fuzzy',span:fuzzy,fromIndex}));
+                VoiceTrace.match(() => ({ query, target, method: 'fuzzy', span: fuzzy, fromIndex }));
                 return { start: fuzzy.start, end: fuzzy.end, text: fuzzy.text, count: 1, occurrence: 1 };
             }
-            VoiceTrace.match(()=>({query,target,method:'not-found',fromIndex}));
+            VoiceTrace.match(() => ({ query, target, method: 'not-found', fromIndex }));
             return null;
         }
 
@@ -3183,8 +2871,8 @@
 
             const targetField =
                 handKind === 'both' ? 'Both Hands' :
-                handKind === 'left' ? (hasRight ? 'Both Hands' : 'Left Hand') :
-                (hasLeft ? 'Both Hands' : 'Right Hand');
+                    handKind === 'left' ? (hasRight ? 'Both Hands' : 'Left Hand') :
+                        (hasLeft ? 'Both Hands' : 'Right Hand');
 
             const existing = sections.find(s => s.kind === handKind);
             if (existing) {
@@ -3240,7 +2928,7 @@
                 re.lastIndex = 0;
                 const updated = src.replace(re, matched => matchCase(matched, replacement))
                     .replace(/[ \t]{2,}/g, ' ');
-                VoiceTrace.match(()=>({operation:'replace',target,replacement,replaceAll,method:'exact',changed:updated!==src}));
+                VoiceTrace.match(() => ({ operation: 'replace', target, replacement, replaceAll, method: 'exact', changed: updated !== src }));
                 return updated === src ? null : { text: updated, matched: target };
             }
 
@@ -3250,11 +2938,11 @@
                     const patched = matchCase(fuzzy.text, replacement);
                     const updated = (src.slice(0, fuzzy.start) + patched + src.slice(fuzzy.end))
                         .replace(/[ \t]{2,}/g, ' ');
-                    VoiceTrace.match(()=>({operation:'replace',target,replacement,replaceAll,method:'fuzzy',matched:fuzzy.text,span:[fuzzy.start,fuzzy.end],changed:updated!==src}));
+                    VoiceTrace.match(() => ({ operation: 'replace', target, replacement, replaceAll, method: 'fuzzy', matched: fuzzy.text, span: [fuzzy.start, fuzzy.end], changed: updated !== src }));
                     return updated === src ? null : { text: updated, matched: fuzzy.text };
                 }
             }
-            VoiceTrace.match(()=>({operation:'replace',target,replacement,replaceAll,method:'not-found'}));
+            VoiceTrace.match(() => ({ operation: 'replace', target, replacement, replaceAll, method: 'not-found' }));
             return null;
         }
 
@@ -3603,414 +3291,432 @@
     // Patches refer to original offsets, commit atomically as one undo entry,
     // and never change metadata or confirmation state directly.
     const VoiceHandEdits = (() => {
-        const clean = value => String(value || '').trim().replace(/\s+/g,' ');
+        const clean = value => String(value || '').trim().replace(/\s+/g, ' ');
         const key = value => clean(value).toLowerCase();
-        const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-        const phrasePattern = value => escape(clean(value)).replace(/\s+/g,'\\s+');
+        const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const phrasePattern = value => escape(clean(value)).replace(/\s+/g, '\\s+');
         const boundary = "[a-z0-9_'’-]";
-        const exactHits = (text,phrase) => [...String(text).matchAll(new RegExp(
-            '(?<!'+boundary+')'+phrasePattern(phrase)+'(?!'+boundary+')','gi'))];
-        const fail = message => ({ok:false,message});
-        const handName = hand => hand==='both'?'both hands':hand+' hand';
+        const exactHits = (text, phrase) => [...String(text).matchAll(new RegExp(
+            '(?<!' + boundary + ')' + phrasePattern(phrase) + '(?!' + boundary + ')', 'gi'))];
+        const fail = message => ({ ok: false, message });
+        const handName = hand => hand === 'both' ? 'both hands' : hand + ' hand';
         const actionMap = new Map();
-        for(const [lemma,forms] of VoiceVocabulary.entries){
-            if(lemma==='be')continue; // auxiliary, not the action being edited
-            for(let i=0;i<forms.length;i++){
-                const form=key(forms[i]);
-                if(!actionMap.has(form))actionMap.set(form,[]);
-                actionMap.get(form).push({lemma,index:i});
+        for (const [lemma, forms] of VoiceVocabulary.entries) {
+            if (lemma === 'be') continue; // auxiliary, not the action being edited
+            for (let i = 0; i < forms.length; i++) {
+                const form = key(forms[i]);
+                if (!actionMap.has(form)) actionMap.set(form, []);
+                actionMap.get(form).push({ lemma, index: i });
             }
         }
         // "Remain idle" is an existing legitimate caption phrase, but do not
         // treat an idle description as a valid object/action transfer.
-        const actionRe=new RegExp('^(?:'+[...actionMap.keys()].sort((a,b)=>b.length-a.length)
-            .map(phrasePattern).join('|')+')(?!'+boundary+')','i');
+        const actionRe = new RegExp('^(?:' + [...actionMap.keys()].sort((a, b) => b.length - a.length)
+            .map(phrasePattern).join('|') + ')(?!' + boundary + ')', 'i');
         const objectTerm = x => /^[a-z0-9]+(?:['’-][a-z0-9]+)*(?:\s+[a-z0-9]+(?:['’-][a-z0-9]+)*)*$/i.test(x) &&
-            x.length<=100 && x.split(/\s+/).length<=12 &&
+            x.length <= 100 && x.split(/\s+/).length <= 12 &&
             !/\b(?:left|right|both)\s+hands?\b/i.test(x);
-        const commandVerb='(?:change|replace|fix|update)';
-        const actionObject='(actions?|objects?)';
-        const hand='(left|right|both)';
-        const leading='^(?:please\\s+)?';
-        const handWord='(?:\\s+(?:hands?|and|end))?';
-        const parserPatterns=[
-            {re:new RegExp(leading+commandVerb+'\\s+(?:the\\s+)?'+hand+handWord+'\\s+'+actionObject+'\\b(.*)$','i'),h:1,k:2,t:3},
-            {re:new RegExp(leading+commandVerb+'\\s+(?:the\\s+)?'+actionObject+'\\s+(?:(?:in|on|of|for)\\s+)?(?:the\\s+)?'+hand+handWord+'\\b(.*)$','i'),h:2,k:1,t:3},
-            {re:new RegExp(leading+'(?:in|on)\\s+(?:the\\s+)?'+hand+'\\s+hands?[,\\s]+'+commandVerb+'\\s+(?:the\\s+)?'+actionObject+'\\b(.*)$','i'),h:1,k:2,t:3}
+        const commandVerb = '(?:change|replace|fix|update)';
+        const actionObject = '(actions?|objects?)';
+        const hand = '(left|right|both)';
+        const leading = '^(?:please\\s+)?';
+        const handWord = '(?:\\s+(?:hands?|and|end))?';
+        const parserPatterns = [
+            { re: new RegExp(leading + commandVerb + '\\s+(?:the\\s+)?' + hand + handWord + '\\s+' + actionObject + '\\b(.*)$', 'i'), h: 1, k: 2, t: 3 },
+            { re: new RegExp(leading + commandVerb + '\\s+(?:the\\s+)?' + actionObject + '\\s+(?:(?:in|on|of|for)\\s+)?(?:the\\s+)?' + hand + handWord + '\\b(.*)$', 'i'), h: 2, k: 1, t: 3 },
+            { re: new RegExp(leading + '(?:in|on)\\s+(?:the\\s+)?' + hand + '\\s+hands?[,\\s]+' + commandVerb + '\\s+(?:the\\s+)?' + actionObject + '\\b(.*)$', 'i'), h: 1, k: 2, t: 3 }
         ];
         // Preserve established previous-description shortcuts exactly.
-        const copySource=/^(?:(?:the\s+)?(?:(?:one|clip|description)\s+(?:from\s+)?before(?:\s+it)?|from\s+before(?:\s+it)?|(?:previous|prev|last|earlier|preceding|prior|next)(?:\s+(?:clip|description|one))?|above|one above|below|(?:one|clip|description)\s+(?:from\s+)?after(?:\s+it)?|(?:selected|highlighted)(?:\s+(?:description|clip|one))?|(?:that|this)\s+(?:description|clip|one)|(?:clip|description)\s+[a-z0-9]+|[a-z0-9]+\s+(?:clip|description)|(?:two|three|four|five|\d+)\s+(?:clips?\s+)?(?:from\s+)?before(?:\s+it)?))$/i;
-        const ordWords='first second third fourth fifth sixth seventh eighth ninth tenth'.split(' ');
-        const countWords='one two three four five six seven eight nine ten'.split(' ');
-        function ordinal(raw){
-            const t=key(raw).replace(/^(?:number|no\.?|#)\s*/,'');
-            if(/^\d+(?:st|nd|rd|th)?$/.test(t)){
-                const n=parseInt(t,10);return n>=1&&n<=99?n:null;
+        const copySource = /^(?:(?:the\s+)?(?:(?:one|clip|description)\s+(?:from\s+)?before(?:\s+it)?|from\s+before(?:\s+it)?|(?:previous|prev|last|earlier|preceding|prior|next)(?:\s+(?:clip|description|one))?|above|one above|below|(?:one|clip|description)\s+(?:from\s+)?after(?:\s+it)?|(?:selected|highlighted)(?:\s+(?:description|clip|one))?|(?:that|this)\s+(?:description|clip|one)|(?:clip|description)\s+[a-z0-9]+|[a-z0-9]+\s+(?:clip|description)|(?:two|three|four|five|\d+)\s+(?:clips?\s+)?(?:from\s+)?before(?:\s+it)?))$/i;
+        const ordWords = 'first second third fourth fifth sixth seventh eighth ninth tenth'.split(' ');
+        const countWords = 'one two three four five six seven eight nine ten'.split(' ');
+        function ordinal(raw) {
+            const t = key(raw).replace(/^(?:number|no\.?|#)\s*/, '');
+            if (/^\d+(?:st|nd|rd|th)?$/.test(t)) {
+                const n = parseInt(t, 10); return n >= 1 && n <= 99 ? n : null;
             }
-            const i=ordWords.indexOf(t), j=countWords.indexOf(t);
-            return i>=0?i+1:j>=0?j+1:null;
+            const i = ordWords.indexOf(t), j = countWords.indexOf(t);
+            return i >= 0 ? i + 1 : j >= 0 ? j + 1 : null;
         }
-        const orderToken='(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|one|two|three|four|five|six|seven|eight|nine|ten|\\d+(?:st|nd|rd|th)?)';
-        function parse(raw){
-            let text=VoiceCaptionOps.cleanCommand(raw);
+        const orderToken = '(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|one|two|three|four|five|six|seven|eight|nine|ten|\\d+(?:st|nd|rd|th)?)';
+        function parse(raw) {
+            let text = VoiceCaptionOps.cleanCommand(raw);
             // Natural prefix ordinals: "change left hand second action...",
             // "change second object in left hand...". Canonicalize only this
             // explicit grammar, never content inside the provided value.
-            const naturalA=text.match(new RegExp('^((?:please\\s+)?'+commandVerb+'\\s+(?:the\\s+)?'+hand+handWord+'\\s+)('+orderToken+')\\s+'+actionObject+'\\b(.*)$','i'));
-            if(naturalA)text=naturalA[1]+naturalA[4]+' number '+naturalA[3]+naturalA[5];
+            const naturalA = text.match(new RegExp('^((?:please\\s+)?' + commandVerb + '\\s+(?:the\\s+)?' + hand + handWord + '\\s+)(' + orderToken + ')\\s+' + actionObject + '\\b(.*)$', 'i'));
+            if (naturalA) text = naturalA[1] + naturalA[4] + ' number ' + naturalA[3] + naturalA[5];
             else {
-                const naturalB=text.match(new RegExp('^((?:please\\s+)?'+commandVerb+'\\s+(?:the\\s+)?)('+orderToken+')\\s+'+actionObject+'\\s+((?:(?:in|on|of|for)\\s+)?(?:the\\s+)?'+hand+handWord+')\\b(.*)$','i'));
-                if(naturalB)text=naturalB[1]+naturalB[3]+' '+naturalB[4]+' number '+naturalB[2]+naturalB[6];
+                const naturalB = text.match(new RegExp('^((?:please\\s+)?' + commandVerb + '\\s+(?:the\\s+)?)(' + orderToken + ')\\s+' + actionObject + '\\s+((?:(?:in|on|of|for)\\s+)?(?:the\\s+)?' + hand + handWord + ')\\b(.*)$', 'i'));
+                if (naturalB) text = naturalB[1] + naturalB[3] + ' ' + naturalB[4] + ' number ' + naturalB[2] + naturalB[6];
             }
-            let h=null,k=null,tail=null,style=null;
-            for(let i=0;i<parserPatterns.length;i++){
-                const p=parserPatterns[i],m=text.match(p.re);
-                if(!m)continue;
-                h=key(m[p.h]);k=key(m[p.k]);tail=clean(m[p.t]);style=i;break;
+            let h = null, k = null, tail = null, style = null;
+            for (let i = 0; i < parserPatterns.length; i++) {
+                const p = parserPatterns[i], m = text.match(p.re);
+                if (!m) continue;
+                h = key(m[p.h]); k = key(m[p.k]); tail = clean(m[p.t]); style = i; break;
             }
-            if(!h){
-                const m=text.match(new RegExp(leading+commandVerb+'\\s+(?:the\\s+)?'+actionObject+'\\b(.*?)\\s+(?:in|on)\\s+(?:the\\s+)?'+hand+'\\s+hands?$','i'));
-                if(m){k=key(m[1]);tail=clean(m[2]);h=key(m[3]);style=3;}
+            if (!h) {
+                const m = text.match(new RegExp(leading + commandVerb + '\\s+(?:the\\s+)?' + actionObject + '\\b(.*?)\\s+(?:in|on)\\s+(?:the\\s+)?' + hand + '\\s+hands?$', 'i'));
+                if (m) { k = key(m[1]); tail = clean(m[2]); h = key(m[3]); style = 3; }
             }
-            if(!h){
-                if(new RegExp(leading+commandVerb+'\\s+(?:the\\s+)?(?:(?:'+orderToken+')\\s+)?'+actionObject+'\\b','i').test(text))
-                    return {intent:true,ok:false,message:'Specify the hand: "change left hand action to …" or "change right hand object from … to …".'};
+            if (!h) {
+                if (new RegExp(leading + commandVerb + '\\s+(?:the\\s+)?(?:(?:' + orderToken + ')\\s+)?' + actionObject + '\\b', 'i').test(text))
+                    return { intent: true, ok: false, message: 'Specify the hand: "change left hand action to …" or "change right hand object from … to …".' };
                 return null;
             }
-            const invalid=message=>({intent:true,ok:false,message});
-            if(k.endsWith('s'))return invalid('Choose one action or object at a time; specify "from [old] to [new]".');
-            if(k==='action'&&style===0&&copySource.test(tail.replace(/^(?:with|from|to)\s+/i,'')))return null;
+            const invalid = message => ({ intent: true, ok: false, message });
+            if (k.endsWith('s')) return invalid('Choose one action or object at a time; specify "from [old] to [new]".');
+            if (k === 'action' && style === 0 && copySource.test(tail.replace(/^(?:with|from|to)\s+/i, ''))) return null;
             // Split on the command separator. In "from pass to to place"
             // the first "to" belongs to the verb, not the delimiter.
-            let selector='',value='',implicitSeparator=false;
-            const onlyNew=tail.match(/^(?:to|with)\s+(.+)$/i);
-            if(onlyNew)value=clean(onlyNew[1]);
-            else{
-                const separators=[...tail.matchAll(/\s+(?:to|with)\s+/gi)];
-                if(separators.length){
-                    let chosen=separators[0];
+            let selector = '', value = '', implicitSeparator = false;
+            const onlyNew = tail.match(/^(?:to|with)\s+(.+)$/i);
+            if (onlyNew) value = clean(onlyNew[1]);
+            else {
+                const separators = [...tail.matchAll(/\s+(?:to|with)\s+/gi)];
+                if (separators.length) {
+                    let chosen = separators[0];
                     // Only skip a delimiter that completes a known action
                     // (e.g. "pass to") and is immediately followed by another.
-                    for(const sep of separators.slice(1)){
-                        const before=clean(tail.slice(0,sep.index)).replace(/^from\s+/i,'');
-                        const between=clean(tail.slice(chosen.index+chosen[0].length,sep.index));
-                        if(k==='action'&&!between&&actionMap.has(key(before)))chosen=sep;
+                    for (const sep of separators.slice(1)) {
+                        const before = clean(tail.slice(0, sep.index)).replace(/^from\s+/i, '');
+                        const between = clean(tail.slice(chosen.index + chosen[0].length, sep.index));
+                        if (k === 'action' && !between && actionMap.has(key(before))) chosen = sep;
                     }
                     // RegExp matches can't overlap the single space between
                     // consecutive "to" tokens; handle that exact case.
-                    let end=chosen.index+chosen[0].length;
-                    const immediate=tail.slice(end).match(/^(?:to|with)\s+(.+)$/i);
-                    const firstIsTo=/\bto\b/i.test(chosen[0]);
-                    if(k==='action'&&immediate&&firstIsTo&&actionMap.has(key(tail.slice(0,chosen.index).replace(/^from\s+/i,'')+' to'))){
-                        selector=clean(tail.slice(0,chosen.index)+' to');value=clean(immediate[1]);
-                    }else{selector=clean(tail.slice(0,chosen.index));value=clean(tail.slice(end));}
+                    let end = chosen.index + chosen[0].length;
+                    const immediate = tail.slice(end).match(/^(?:to|with)\s+(.+)$/i);
+                    const firstIsTo = /\bto\b/i.test(chosen[0]);
+                    if (k === 'action' && immediate && firstIsTo && actionMap.has(key(tail.slice(0, chosen.index).replace(/^from\s+/i, '') + ' to'))) {
+                        selector = clean(tail.slice(0, chosen.index) + ' to'); value = clean(immediate[1]);
+                    } else { selector = clean(tail.slice(0, chosen.index)); value = clean(tail.slice(end)); }
                 }
             }
             // STT often drops a short "to". Only a complete replacement
             // with an explicit hand qualifies; never reinterpret selectors,
             // partial instructions, or a command containing another action.
-            if(!value&&tail&&!selector&&!/^(?:from|to|with|for|number|occurrence|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|one|two|three|four|five|six|seven|eight|nine|ten|\d|spell|literal|previous|next|submit|confirm|cancel|undo|save|change|replace|delete|remove|left|right|both)\b/i.test(tail)){
-                const knownAction=actionMap.has(key(tail))||key(tail)==='pulse out';
-                const simpleObject=/^[a-z][a-z'-]{1,29}$/i.test(tail)&&VoiceVocabulary.eligible(key(tail));
-                if(k==='action'?knownAction:simpleObject){value=tail;implicitSeparator=true;}
+            if (!value && tail && !selector && !/^(?:from|to|with|for|number|occurrence|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|one|two|three|four|five|six|seven|eight|nine|ten|\d|spell|literal|previous|next|submit|confirm|cancel|undo|save|change|replace|delete|remove|left|right|both)\b/i.test(tail)) {
+                const knownAction = actionMap.has(key(tail)) || key(tail) === 'pulse out';
+                const simpleObject = /^[a-z][a-z'-]{1,29}$/i.test(tail) && VoiceVocabulary.eligible(key(tail));
+                if (k === 'action' ? knownAction : simpleObject) { value = tail; implicitSeparator = true; }
             }
-            if(!value||/^(?:to|with|from)$/i.test(value))
-                return invalid('Say "change '+handName(h)+' '+k+' to [new]" or "… from [old] to [new]".');
-            let number=null,occurrence=null,qualifier='',qualifierNumber=null,old='';
-            let rest=selector;
-            if(rest){
-                const n=rest.match(new RegExp('^(?:number\\s+)?('+orderToken+')(?=$|\\s+from\\b)(.*)$','i'));
-                if(n){
-                    number=ordinal(n[1]);rest=clean(n[2]);
-                    if(!number)return invalid('Use a positive action/object number (1–99).');
-                }else if(/^number\b/i.test(rest))return invalid('Say a valid action/object number.');
-                if(/^for\b/i.test(rest)){
-                    const q=rest.match(/^for\s+(.+?)(?:\s+from\s+(.+))?$/i);
-                    if(!q)return invalid('Specify the object or action after "for".');
-                    qualifier=clean(q[1]);rest=q[2]?'from '+clean(q[2]):'';
-                    if(k==='action'){
-                        qualifier=qualifier.replace(/^object\s+/i,'');
-                        if(!objectTerm(qualifier))return invalid('Specify the exact direct object for this action.');
-                    }else{
-                        qualifier=qualifier.replace(/^action\s+/i,'');
-                        const an=qualifier.match(new RegExp('^(?:number\\s+)?('+orderToken+')$','i'));
-                        if(an){
-                            qualifierNumber=ordinal(an[1]);qualifier='';
-                            if(!qualifierNumber)return invalid('Use a positive owning action number.');
-                        }else if(!actionMap.has(key(qualifier)))
+            if (!value || /^(?:to|with|from)$/i.test(value))
+                return invalid('Say "change ' + handName(h) + ' ' + k + ' to [new]" or "… from [old] to [new]".');
+            let number = null, occurrence = null, qualifier = '', qualifierNumber = null, old = '';
+            let rest = selector;
+            if (rest) {
+                const n = rest.match(new RegExp('^(?:number\\s+)?(' + orderToken + ')(?=$|\\s+from\\b)(.*)$', 'i'));
+                if (n) {
+                    number = ordinal(n[1]); rest = clean(n[2]);
+                    if (!number) return invalid('Use a positive action/object number (1–99).');
+                } else if (/^number\b/i.test(rest)) return invalid('Say a valid action/object number.');
+                if (/^for\b/i.test(rest)) {
+                    const q = rest.match(/^for\s+(.+?)(?:\s+from\s+(.+))?$/i);
+                    if (!q) return invalid('Specify the object or action after "for".');
+                    qualifier = clean(q[1]); rest = q[2] ? 'from ' + clean(q[2]) : '';
+                    if (k === 'action') {
+                        qualifier = qualifier.replace(/^object\s+/i, '');
+                        if (!objectTerm(qualifier)) return invalid('Specify the exact direct object for this action.');
+                    } else {
+                        qualifier = qualifier.replace(/^action\s+/i, '');
+                        const an = qualifier.match(new RegExp('^(?:number\\s+)?(' + orderToken + ')$', 'i'));
+                        if (an) {
+                            qualifierNumber = ordinal(an[1]); qualifier = '';
+                            if (!qualifierNumber) return invalid('Use a positive owning action number.');
+                        } else if (!actionMap.has(key(qualifier)))
                             return invalid('Specify the owning action verb (e.g. "for holding") or "for action number two".');
                     }
                 }
-                if(rest){
-                    old=clean(rest.replace(/^from\s+/i,''));
-                    const occ=old.match(new RegExp('^(.+?)\\s+occurrence\\s+('+orderToken+')$','i'));
-                    if(occ){old=clean(occ[1]);occurrence=ordinal(occ[2]);if(!occurrence)return invalid('Use a positive occurrence number.');}
-                    else if(/\boccurrence\b/i.test(old))return invalid('Say "from [old] occurrence two to [new]".');
-                    if(/^from$|^to$|^with$|^for$/i.test(old)||!old)return invalid('Incomplete old target.');
+                if (rest) {
+                    old = clean(rest.replace(/^from\s+/i, ''));
+                    const occ = old.match(new RegExp('^(.+?)\\s+occurrence\\s+(' + orderToken + ')$', 'i'));
+                    if (occ) { old = clean(occ[1]); occurrence = ordinal(occ[2]); if (!occurrence) return invalid('Use a positive occurrence number.'); }
+                    else if (/\boccurrence\b/i.test(old)) return invalid('Say "from [old] occurrence two to [new]".');
+                    if (/^from$|^to$|^with$|^for$/i.test(old) || !old) return invalid('Incomplete old target.');
                 }
             }
-            if(number&&occurrence)return invalid('Use either a position number or an occurrence number, not both.');
-            if(number&&(qualifier||qualifierNumber))return invalid('Use either an overall position number or an owning-action/object qualifier.');
+            if (number && occurrence) return invalid('Use either a position number or an occurrence number, not both.');
+            if (number && (qualifier || qualifierNumber)) return invalid('Use either an overall position number or an owning-action/object qualifier.');
             // Keep the selector intact on alternative-only value correction.
-            const prefix='change '+handName(h)+' '+k+(number?' number '+number:'')+
-                (qualifier||qualifierNumber?' for '+(k==='object'?'action ':'')+(qualifierNumber?'number '+qualifierNumber:qualifier):'')+
-                (old?' from '+old:'')+(occurrence?' occurrence '+occurrence:'')+' to ';
-            return {intent:true,ok:true,hand:h,kind:k,old,value,prefix,number,qualifier,qualifierNumber,occurrence,implicitSeparator};
+            const prefix = 'change ' + handName(h) + ' ' + k + (number ? ' number ' + number : '') +
+                (qualifier || qualifierNumber ? ' for ' + (k === 'object' ? 'action ' : '') + (qualifierNumber ? 'number ' + qualifierNumber : qualifier) : '') +
+                (old ? ' from ' + old : '') + (occurrence ? ' occurrence ' + occurrence : '') + ' to ';
+            return { intent: true, ok: true, hand: h, kind: k, old, value, prefix, number, qualifier, qualifierNumber, occurrence, implicitSeparator };
         }
-        function findSection(caption,kind){
-            const sections=[...String(caption).matchAll(/\b(left|right|both)[ \t]+hands?[ \t]*:/gi)];
-            const targets=sections.filter(s=>key(s[1])===kind);
-            if(targets.length!==1)return fail(targets.length?'Duplicate '+handName(kind)+' sections — no edit made.':
-                'No explicit '+handName(kind)+' section found. Use its heading or select a specific hand.');
+        function findSection(caption, kind) {
+            const sections = [...String(caption).matchAll(/\b(left|right|both)[ \t]+hands?[ \t]*:/gi)];
+            const targets = sections.filter(s => key(s[1]) === kind);
+            if (targets.length !== 1) return fail(targets.length ? 'Duplicate ' + handName(kind) + ' sections — no edit made.' :
+                'No explicit ' + handName(kind) + ' section found. Use its heading or select a specific hand.');
             // A separate left/right section must not be inferred from a
             // combined caption, nor may "both" silently edit two sections.
-            if(kind==='both'&&sections.some(s=>key(s[1])!=='both'))
+            if (kind === 'both' && sections.some(s => key(s[1]) !== 'both'))
                 return fail('Mixed hand headings — choose one explicit section.');
-            const span=VoiceCaptionOps.findHandBodySpan(caption,kind);
-            return span&&span.text.trim()?{ok:true,...span}:fail('No readable action in '+handName(kind)+'.');
+            const span = VoiceCaptionOps.findHandBodySpan(caption, kind);
+            return span && span.text.trim() ? { ok: true, ...span } : fail('No readable action in ' + handName(kind) + '.');
         }
         // Identify verbs only at clause starts (not every dictionary word in
         // the caption). Action-like nouns in "a comb", "a brush", "a spray
         // nozzle" are intentionally excluded. For unclear coordinated phrases,
         // keep the ambiguous region out of the editable span list.
         const separable = new Set([
-            'pick up','put down','put on','take off','take out','take away','pull out','pull up','pull down','push down',
-            'set down','set aside','place down','hand over','wipe off','wipe down','wipe away','press down',
-            'brush off','brush away','clean up','rinse off','wash off','fold over','fold up','roll up','roll out',
-            'turn over','turn on','turn off','switch on','switch off','slide out','slide in','lift up','drop in',
-            'pour out','pour in','fill up','throw away','screw in','plug in','line up','separate out','spread out',
-            'shake off','tuck in','tie up','cut off','cut out','trim off','open up','close up','snap on','snap off',
-            'clip on','clip off','pull apart','push together','pick out','sort out','rub in','scrape off','peel off','pat dry','hold in place'
+            'pick up', 'put down', 'put on', 'take off', 'take out', 'take away', 'pull out', 'pull up', 'pull down', 'push down',
+            'set down', 'set aside', 'place down', 'hand over', 'wipe off', 'wipe down', 'wipe away', 'press down',
+            'brush off', 'brush away', 'clean up', 'rinse off', 'wash off', 'fold over', 'fold up', 'roll up', 'roll out',
+            'turn over', 'turn on', 'turn off', 'switch on', 'switch off', 'slide out', 'slide in', 'lift up', 'drop in',
+            'pour out', 'pour in', 'fill up', 'throw away', 'screw in', 'plug in', 'line up', 'separate out', 'spread out',
+            'shake off', 'tuck in', 'tie up', 'cut off', 'cut out', 'trim off', 'open up', 'close up', 'snap on', 'snap off',
+            'clip on', 'clip off', 'pull apart', 'push together', 'pick out', 'sort out', 'rub in', 'scrape off', 'peel off', 'pat dry', 'hold in place'
         ]);
-        const splitForms=new Set();
-        for(const lemma of separable)for(const form of VoiceVocabulary.entries.get(lemma)||[])splitForms.add(key(form));
-        function scanBody(body,kind){
-            const anchors=[{start:0,at:0,type:'start'}];
-            const connector=/[.;!?\n]+\s*|,\s*(?:(?:and|then|while|before|after)\b\s*)?|\b(?:and\s+then|and\s+while|while|then|before|after|and|or|as)\b\s*|\busing\b(?=\s)/gi;
-            for(const m of body.matchAll(connector)){
-                const text=key(m[0]);
-                const using=text==='using';
-                const at=using?m.index:m.index+m[0].length;
-                const type=/^(?:and|or)$/.test(text)?'coord':/^(?:while|then|before|after|and then|and while|as|using)$/.test(text)?'strong':'punct';
-                if(at<body.length)anchors.push({start:m.index,at,type});
+        const splitForms = new Set();
+        for (const lemma of separable) for (const form of VoiceVocabulary.entries.get(lemma) || []) splitForms.add(key(form));
+        function scanBody(body, kind) {
+            const anchors = [{ start: 0, at: 0, type: 'start' }];
+            const connector = /[.;!?\n]+\s*|,\s*(?:(?:and|then|while|before|after)\b\s*)?|\b(?:and\s+then|and\s+while|while|then|before|after|and|or|as)\b\s*|\busing\b(?=\s)/gi;
+            for (const m of body.matchAll(connector)) {
+                const text = key(m[0]);
+                const using = text === 'using';
+                const at = using ? m.index : m.index + m[0].length;
+                const type = /^(?:and|or)$/.test(text) ? 'coord' : /^(?:while|then|before|after|and then|and while|as|using)$/.test(text) ? 'strong' : 'punct';
+                if (at < body.length) anchors.push({ start: m.index, at, type });
             }
-            const actions=[],cuts=[];
-            let uncertain=false;
-            for(const a of anchors){
-                let at=a.at;
-                const ws=body.slice(at).match(/^\s*/)[0];at+=ws.length;
+            const actions = [], cuts = [];
+            let uncertain = false;
+            for (const a of anchors) {
+                let at = a.at;
+                const ws = body.slice(at).match(/^\s*/)[0]; at += ws.length;
                 // An explicit different subject inside the same hand body
                 // makes that clause out of scope.
-                const subject=body.slice(at).match(/^(?:the\s+)?(left|right|both)\s+hands?\b\s*/i);
-                if(subject){
-                    if(key(subject[1])!==kind){uncertain=true;cuts.push(a.start);continue;}
-                    at+=subject[0].length;
+                const subject = body.slice(at).match(/^(?:the\s+)?(left|right|both)\s+hands?\b\s*/i);
+                if (subject) {
+                    if (key(subject[1]) !== kind) { uncertain = true; cuts.push(a.start); continue; }
+                    at += subject[0].length;
                 }
-                const lead=body.slice(at).match(/^(?:(?:(?:is|are|am|was|were|be|been|being|has|have|had|does|do|did|will|can|could|would|should|may|might|must|shall|not|then|also|still|again)\b|[a-z]+ly\b)\s+)*/i)[0];
-                at+=lead.length;
+                const lead = body.slice(at).match(/^(?:(?:(?:is|are|am|was|were|be|been|being|has|have|had|does|do|did|will|can|could|would|should|may|might|must|shall|not|then|also|still|again)\b|[a-z]+ly\b)\s+)*/i)[0];
+                at += lead.length;
                 // "as it moves" / arbitrary subjects are not guessed.
-                const m=body.slice(at).match(actionRe);
-                if(!m){
-                    if(a.type==='start'||a.type==='strong'||(a.type==='punct'&&/[.;!?\n]/.test(body.slice(a.start,a.at)))){
-                        uncertain=true;cuts.push(a.start);
+                const m = body.slice(at).match(actionRe);
+                if (!m) {
+                    if (a.type === 'start' || a.type === 'strong' || (a.type === 'punct' && /[.;!?\n]/.test(body.slice(a.start, a.at)))) {
+                        uncertain = true; cuts.push(a.start);
                     }
                     continue;
                 }
-                const end=at+m[0].length, next=body.slice(end).trimStart();
-                if(a.type==='coord'&&!subject){
+                const end = at + m[0].length, next = body.slice(end).trimStart();
+                if (a.type === 'coord' && !subject) {
                     // "and brushes the hair" clearly reads as a verb;
                     // "and brushes" / "and brush handle" may be a noun.
-                    const clear=m[0].includes(' ')||/^(?:the|an?|some|another|each|every|any|one|two|three|it|them|his|her|its|their|this|that|these|those|to|into|onto|from|with|at|on|in|toward|towards)\b/i.test(next);
-                    if(!clear){uncertain=true;cuts.push(a.start);continue;}
+                    const clear = m[0].includes(' ') || /^(?:the|an?|some|another|each|every|any|one|two|three|it|them|his|her|its|their|this|that|these|those|to|into|onto|from|with|at|on|in|toward|towards)\b/i.test(next);
+                    if (!clear) { uncertain = true; cuts.push(a.start); continue; }
                 }
-                if(a.type==='punct'&&!subject&&/^(?:,)/.test(body.slice(a.start,a.at))&&
-                    !/^(?:then|while|and|before|after)\b/i.test(body.slice(a.start+1).trimStart())){
+                if (a.type === 'punct' && !subject && /^(?:,)/.test(body.slice(a.start, a.at)) &&
+                    !/^(?:then|while|and|before|after)\b/i.test(body.slice(a.start + 1).trimStart())) {
                     // A comma can separate a list of nouns. Require a
                     // verb-like continuation instead of treating a listed
                     // object as an action.
-                    if(!/^(?:the|an?|it|them|some|to|into|onto|from|with|on|at)\b/i.test(next)&&!m[0].includes(' ')){
-                        uncertain=true;cuts.push(a.start);continue;
+                    if (!/^(?:the|an?|it|them|some|to|into|onto|from|with|on|at)\b/i.test(next) && !m[0].includes(' ')) {
+                        uncertain = true; cuts.push(a.start); continue;
                     }
                 }
-                if(actions.some(x=>x.start===at))continue;
-                actions.push({start:at,end,text:m[0],boundary:a.start,lead:lead.trim(),anchor:a.type,subject:Boolean(subject),
-                    connector:key(body.slice(a.start,a.at))});
+                if (actions.some(x => x.start === at)) continue;
+                actions.push({
+                    start: at, end, text: m[0], boundary: a.start, lead: lead.trim(), anchor: a.type, subject: Boolean(subject),
+                    connector: key(body.slice(a.start, a.at))
+                });
             }
-            actions.sort((a,b)=>a.start-b.start);
-            const objects=[];
+            actions.sort((a, b) => a.start - b.start);
+            const objects = [];
             // Reuse the existing caption-object grammar, but recover exact
             // offsets and keep the owning verb. Never use its fuzzy matches.
-            for(const action of actions){
-                const end=Math.min(body.length,...actions.filter(x=>x.start>action.start).map(x=>x.boundary),
-                    ...cuts.filter(x=>x>=action.end));
-                action.clauseEnd=end;
-                if(end<=action.end)continue;
-                const originalRest=body.slice(action.end,end);
-                const pronoun=originalRest.match(/^\s+(it|them|him|her|us|me|you)\b/i);
-                if(pronoun&&(!/^her$/i.test(pronoun[1])||/^\s*(?:$|[.,;!?]|on\b|in\b|at\b|from\b|with\b|into\b|onto\b|up\b|out\b|off\b|down\b)/i.test(originalRest.slice(pronoun[0].length))))
-                    action.directPronoun={end:action.end+pronoun[0].length,text:pronoun[1]};
+            for (const action of actions) {
+                const end = Math.min(body.length, ...actions.filter(x => x.start > action.start).map(x => x.boundary),
+                    ...cuts.filter(x => x >= action.end));
+                action.clauseEnd = end;
+                if (end <= action.end) continue;
+                const originalRest = body.slice(action.end, end);
+                const pronoun = originalRest.match(/^\s+(it|them|him|her|us|me|you)\b/i);
+                if (pronoun && (!/^her$/i.test(pronoun[1]) || /^\s*(?:$|[.,;!?]|on\b|in\b|at\b|from\b|with\b|into\b|onto\b|up\b|out\b|off\b|down\b)/i.test(originalRest.slice(pronoun[0].length))))
+                    action.directPronoun = { end: action.end + pronoun[0].length, text: pronoun[1] };
                 // A terminal separable particle, or one followed by a clear
                 // second preposition, belongs to the verb. A preposition
                 // followed by its noun ("puts scissors on the table") does not.
-                if(!/\s/.test(action.text)){
-                    const possible=[...originalRest.matchAll(/\b(in\s+place|up|down|out|off|away|back|over|in|on|aside|apart|together|dry)\b(?=\s*(?:[.,;!?]*$|on\b|onto\b|into\b|of\b|from\b|at\b|with\b|under\b|over\b|near\b))/gi)]
-                        .filter(m=>m.index>0&&/[a-z0-9]/i.test(originalRest.slice(0,m.index))&&
-                            !/[.,;!?]/.test(originalRest.slice(0,m.index))&&
-                            !/\b(?:on|in|at|under|over|from|with|into|onto|near)\b/i.test(originalRest.slice(0,m.index)));
-                    const particles=possible.filter(m=>splitForms.has(key(action.text+' '+m[1])));
-                    if(possible.length&&!particles.length){action.splitUnclear=true;uncertain=true;}
-                    if(particles.length===1&&possible.length===1){
-                        const p=particles[0], start=action.end+p.index;
-                        action.split={start,end:start+p[0].length,word:p[0],removeStart:action.end+originalRest.slice(0,p.index).trimEnd().length};
-                        action.surface=action.text;
-                        action.text+=' '+p[0];
-                    }else if(possible.length>1){uncertain=true;action.splitUnclear=true;}
+                if (!/\s/.test(action.text)) {
+                    const possible = [...originalRest.matchAll(/\b(in\s+place|up|down|out|off|away|back|over|in|on|aside|apart|together|dry)\b(?=\s*(?:[.,;!?]*$|on\b|onto\b|into\b|of\b|from\b|at\b|with\b|under\b|over\b|near\b))/gi)]
+                        .filter(m => m.index > 0 && /[a-z0-9]/i.test(originalRest.slice(0, m.index)) &&
+                            !/[.,;!?]/.test(originalRest.slice(0, m.index)) &&
+                            !/\b(?:on|in|at|under|over|from|with|into|onto|near)\b/i.test(originalRest.slice(0, m.index)));
+                    const particles = possible.filter(m => splitForms.has(key(action.text + ' ' + m[1])));
+                    if (possible.length && !particles.length) { action.splitUnclear = true; uncertain = true; }
+                    if (particles.length === 1 && possible.length === 1) {
+                        const p = particles[0], start = action.end + p.index;
+                        action.split = { start, end: start + p[0].length, word: p[0], removeStart: action.end + originalRest.slice(0, p.index).trimEnd().length };
+                        action.surface = action.text;
+                        action.text += ' ' + p[0];
+                    } else if (possible.length > 1) { uncertain = true; action.splitUnclear = true; }
                 }
-                const rest=action.split
-                    ? originalRest.slice(0,action.split.start-action.end)+' '.repeat(action.split.word.length)+originalRest.slice(action.split.end-action.end)
+                const rest = action.split
+                    ? originalRest.slice(0, action.split.start - action.end) + ' '.repeat(action.split.word.length) + originalRest.slice(action.split.end - action.end)
                     : originalRest;
-                const breaks=[...rest.matchAll(new RegExp(OBJECT_BREAK.source+'|\\b(?:off|via|without|between|among)\\b','gi'))];
-                if(action.split&&key(action.split.word)==='out'){
-                    const after=rest.slice(action.split.end-action.end).match(/^\s*(of)\b/i);
-                    if(after){
-                        const i=action.split.end-action.end+after[0].lastIndexOf(after[1]);
-                        breaks.push({index:i,0:after[1]});breaks.sort((a,b)=>a.index-b.index);
+                const breaks = [...rest.matchAll(new RegExp(OBJECT_BREAK.source + '|\\b(?:off|via|without|between|among)\\b', 'gi'))];
+                if (action.split && key(action.split.word) === 'out') {
+                    const after = rest.slice(action.split.end - action.end).match(/^\s*(of)\b/i);
+                    if (after) {
+                        const i = action.split.end - action.end + after[0].lastIndexOf(after[1]);
+                        breaks.push({ index: i, 0: after[1] }); breaks.sort((a, b) => a.index - b.index);
                     }
                 }
-                let from=0,role='direct';
-                for(const b of [...breaks,{index:rest.length,0:''}]){
-                    const raw=rest.slice(from,b.index);
-                    const trim=raw.match(/^\s*/)[0].length;
+                let from = 0, role = 'direct';
+                for (const b of [...breaks, { index: rest.length, 0: '' }]) {
+                    const raw = rest.slice(from, b.index);
+                    const trim = raw.match(/^\s*/)[0].length;
                     // Keep trailing manner adverbs outside the noun phrase.
-                    const part=raw.trim().replace(/\s+(?:firmly|gently|carefully|slowly|quickly|tightly|loosely|slightly|steadily|securely|lightly)$/i,'');
-                    const phrases=captionObjects(part);
-                    if(phrases.length===1&&objectTerm(phrases[0])){
-                        const hits=exactHits(part,phrases[0]);
-                        if(hits.length===1){
-                            const h=hits[0],base=action.end+from+trim;
-                            const pre=part.slice(0,h.index);
+                    const part = raw.trim().replace(/\s+(?:firmly|gently|carefully|slowly|quickly|tightly|loosely|slightly|steadily|securely|lightly)$/i, '');
+                    const phrases = captionObjects(part);
+                    if (phrases.length === 1 && objectTerm(phrases[0])) {
+                        const hits = exactHits(part, phrases[0]);
+                        if (hits.length === 1) {
+                            const h = hits[0], base = action.end + from + trim;
+                            const pre = part.slice(0, h.index);
                             // Only a determiner may precede the parsed object;
                             // reject unknown leading material.
-                            if(!pre.trim()||/^(?:(?:the|a|an|some|its|their|his|her|this|that)\s+)+$/i.test(pre)){
-                                objects.push({start:base+h.index,end:base+h.index+h[0].length,
-                                    text:h[0],fullStart:base,fullText:part.slice(0,h.index+h[0].length),role,action});
+                            if (!pre.trim() || /^(?:(?:the|a|an|some|its|their|his|her|this|that)\s+)+$/i.test(pre)) {
+                                objects.push({
+                                    start: base + h.index, end: base + h.index + h[0].length,
+                                    text: h[0], fullStart: base, fullText: part.slice(0, h.index + h[0].length), role, action
+                                });
                             }
                         }
                     }
-                    if(!b[0])break;
-                    from=b.index+b[0].length;
-                    if(!/^(?:and|or)$/i.test(b[0]))role='related';
+                    if (!b[0]) break;
+                    from = b.index + b[0].length;
+                    if (!/^(?:and|or)$/i.test(b[0])) role = 'related';
                 }
             }
-            return {actions,objects,uncertain};
+            return { actions, objects, uncertain };
         }
-        function preserveCase(old,value){
-            if(old.length>1&&old===old.toUpperCase())return value.toUpperCase();
-            if(/^[A-Z]/.test(old)&&/^[a-z]/.test(value))return value[0].toUpperCase()+value.slice(1);
+        function preserveCase(old, value) {
+            if (old.length > 1 && old === old.toUpperCase()) return value.toUpperCase();
+            if (/^[A-Z]/.test(old) && /^[a-z]/.test(value)) return value[0].toUpperCase() + value.slice(1);
             return value;
         }
-        function formIndices(action,scan,depth=0){
-            const indices=[...new Set((actionMap.get(key(action.text))||[]).map(x=>x.index))];
-            if(!indices.length||depth>8)return indices;
-            const lead=key(action.lead).split(/\s+/).filter(Boolean);
-            const lastAux=[...lead].reverse().find(w=>/^(?:is|are|was|were|am|be|been|being|has|have|had|do|does|did|will|can|could|would|should|may|might|must|shall)$/.test(w));
-            let expected=null;
-            if(lastAux){
-                if(/^(?:has|have|had)$/.test(lastAux))expected=[4];
-                else if(/^(?:is|are|was|were|am|be|been|being)$/.test(lastAux))expected=[2,4];
-                else expected=[0];
-            }else if(!action.subject&&/^(?:and|or|and then|then)$/.test(action.connector||'')){
-                const i=scan.actions.indexOf(action);
-                if(i>0){
-                    const previous=scan.actions[i-1];
-                    const prior=formIndices(previous,scan,depth+1);
+        function formIndices(action, scan, depth = 0) {
+            const indices = [...new Set((actionMap.get(key(action.text)) || []).map(x => x.index))];
+            if (!indices.length || depth > 8) return indices;
+            const lead = key(action.lead).split(/\s+/).filter(Boolean);
+            const lastAux = [...lead].reverse().find(w => /^(?:is|are|was|were|am|be|been|being|has|have|had|do|does|did|will|can|could|would|should|may|might|must|shall)$/.test(w));
+            let expected = null;
+            if (lastAux) {
+                if (/^(?:has|have|had)$/.test(lastAux)) expected = [4];
+                else if (/^(?:is|are|was|were|am|be|been|being)$/.test(lastAux)) expected = [2, 4];
+                else expected = [0];
+            } else if (!action.subject && /^(?:and|or|and then|then)$/.test(action.connector || '')) {
+                const i = scan.actions.indexOf(action);
+                if (i > 0) {
+                    const previous = scan.actions[i - 1];
+                    const prior = formIndices(previous, scan, depth + 1);
                     // Shared auxiliary or unmistakable finite/gerund form.
                     // Don't assume a tense from a purely ambiguous put/cut.
-                    if(prior.length===1)expected=prior;
+                    if (prior.length === 1) expected = prior;
                 }
             }
             // A simple past form and its identical past participle have
             // different context: without an auxiliary, a finite active verb
             // followed by a direct named object normally reads as past.
-            if(!expected&&indices.length===2&&indices.includes(3)&&indices.includes(4)&&
-                !/^(?:while|as|before|after|using|and while)$/.test(action.connector||'')&&
-                (action.directPronoun||scan.objects.some(obj=>obj.action===action&&obj.role==='direct')))expected=[3];
-            return expected?indices.filter(i=>expected.includes(i)):indices;
+            if (!expected && indices.length === 2 && indices.includes(3) && indices.includes(4) &&
+                !/^(?:while|as|before|after|using|and while)$/.test(action.connector || '') &&
+                (action.directPronoun || scan.objects.some(obj => obj.action === action && obj.role === 'direct'))) expected = [3];
+            return expected ? indices.filter(i => expected.includes(i)) : indices;
         }
-        function actionReplacement(action,proposed,scan,{literal=false}={}){
-            const indices=formIndices(action,scan);
-            const newForms=actionMap.get(key(proposed))||[];
-            if(!newForms.length)return fail('Unknown action "'+proposed+'". Say a known verb or phrasal action, e.g. "pick up", "place", or "scrub".');
-            if(!indices.length)return fail('The old verb and auxiliary do not form a clear tense. Use a whole-hand edit.');
-            const base=newForms.find(x=>x.index===0&&x.lemma===key(proposed));
-            if(!base||literal){
-                if(!newForms.some(n=>indices.includes(n.index)))
+        function actionReplacement(action, proposed, scan, { literal = false } = {}) {
+            const indices = formIndices(action, scan);
+            const newForms = actionMap.get(key(proposed)) || [];
+            if (!newForms.length) return fail('Unknown action "' + proposed + '". Say a known verb or phrasal action, e.g. "pick up", "place", or "scrub".');
+            if (!indices.length) return fail('The old verb and auxiliary do not form a clear tense. Use a whole-hand edit.');
+            const base = newForms.find(x => x.index === 0 && x.lemma === key(proposed));
+            if (!base || literal) {
+                if (!newForms.some(n => indices.includes(n.index)))
                     return fail('The new verb form is incompatible with the existing tense/auxiliary. Say the base verb to preserve it.');
-                return {ok:true,value:proposed};
+                return { ok: true, value: proposed };
             }
-            const variants=new Set(indices.map(i=>VoiceVocabulary.entries.get(base.lemma)[i]));
-            if(variants.size!==1)return fail('The old action form is ambiguous. Say the intended inflected form or literal base: "'+
-                [...variants].join('" / "')+'".');
-            return {ok:true,value:[...variants][0]};
+            const variants = new Set(indices.map(i => VoiceVocabulary.entries.get(base.lemma)[i]));
+            if (variants.size !== 1) return fail('The old action form is ambiguous. Say the intended inflected form or literal base: "' +
+                [...variants].join('" / "') + '".');
+            return { ok: true, value: [...variants][0] };
         }
-        function actionMatches(span,query){
-            if(key(span.text)===key(query))return true;
-            const queryForms=actionMap.get(key(query))||[];
-            const oldForms=actionMap.get(key(span.text))||[];
+        function actionMatches(span, query) {
+            if (key(span.text) === key(query)) return true;
+            const queryForms = actionMap.get(key(query)) || [];
+            const oldForms = actionMap.get(key(span.text)) || [];
             // Match a spoken lemma to its inflected form, but never confuse a
             // base single-word action with a different phrasal verb.
-            return queryForms.some(q=>q.index===0&&q.lemma===key(query)&&oldForms.some(o=>o.lemma===q.lemma));
+            return queryForms.some(q => q.index === 0 && q.lemma === key(query) && oldForms.some(o => o.lemma === q.lemma));
         }
-        function describe(spans){return [...new Set(spans.map(x=>x.text))].slice(0,6).join(', ');}
-        function objectReplacement(body,span,proposed){
-            if(!objectTerm(proposed)||/\b(?:while|then|before|after|and|or|in|on|into|onto|at|from|with|to|toward|towards)\b/i.test(proposed)||/^(?:submit(?: task| batch)?|confirm(?: clip)?|cancel|undo|save draft|next clip|previous clip|mark error)$/i.test(proposed))
+        function describe(spans) { return [...new Set(spans.map(x => x.text))].slice(0, 6).join(', '); }
+        function objectReplacement(body, span, proposed) {
+            if (!objectTerm(proposed) || /\b(?:while|then|before|after|and|or|in|on|into|onto|at|from|with|to|toward|towards)\b/i.test(proposed) || /^(?:submit(?: task| batch)?|confirm(?: clip)?|cancel|undo|save draft|next clip|previous clip|mark error)$/i.test(proposed))
                 return fail('Say one object name or noun phrase, without another action or location.');
             // A caller can explicitly target the entire determiner + object.
             // Avoid duplicated determiners when replacing only the noun.
-            if(span.start>span.objectStart &&
-                /\b(?:pair|set|group|bundle|bunch|pack|stack|pile|box|bag|bottle|cup|handful)\s+of\s*$/i.test(body.slice(span.objectStart,span.start)))
+            if (span.start > span.objectStart &&
+                /\b(?:pair|set|group|bundle|bunch|pack|stack|pile|box|bag|bottle|cup|handful)\s+of\s*$/i.test(body.slice(span.objectStart, span.start)))
                 return fail('This is part of a quantity phrase. Specify the complete old phrase, e.g. "from pair of scissors to comb".');
-            const newArticle=proposed.match(/^(?:a|an|the|some|this|that|his|her|its|their)\s+/i);
-            const oldArticle=span.text.match(/^(?:a|an|the|some|this|that|his|her|its|their)\s+/i);
-            if(newArticle&&!oldArticle&&span.start>span.objectStart)
+            const newArticle = proposed.match(/^(?:a|an|the|some|this|that|his|her|its|their)\s+/i);
+            const oldArticle = span.text.match(/^(?:a|an|the|some|this|that|his|her|its|their)\s+/i);
+            if (newArticle && !oldArticle && span.start > span.objectStart)
                 return fail('Omit the article when changing only part of an object phrase.');
-            let start=span.start,value=proposed;
-            const prefix=body.slice(span.fullStart,span.start);
+            let start = span.start, value = proposed;
+            const prefix = body.slice(span.fullStart, span.start);
             const clearPlural = phrase => /^(?:[2-9]\d*|[1-9]\d+|two|three|four|five|six|seven|eight|nine|ten|several|many)\s+/i.test(phrase) ||
-                (!/^(?:pair|set|group|bundle|bunch|pack|stack|pile|box|bag|bottle|cup|handful)\s+of\b/i.test(phrase)&&
-                /\b(?:scissors|shears|pliers|tongs|tweezers|glasses|pants|trousers|screws|nails|clips|combs|brushes|cups|bowls|pots|plates|bottles|spoons|forks|knives|shoes|socks|gloves|boxes|dishes|rags|cloths|tools|parts|pieces|lids|bags|cans|jars|wires|sticks|leaves)$/i.test(phrase));
-            if(/^(?:a|an)\s+$/i.test(newArticle?.[0]||'')&&clearPlural(proposed.slice(newArticle[0].length)))
+                (!/^(?:pair|set|group|bundle|bunch|pack|stack|pile|box|bag|bottle|cup|handful)\s+of\b/i.test(phrase) &&
+                    /\b(?:scissors|shears|pliers|tongs|tweezers|glasses|pants|trousers|screws|nails|clips|combs|brushes|cups|bowls|pots|plates|bottles|spoons|forks|knives|shoes|socks|gloves|boxes|dishes|rags|cloths|tools|parts|pieces|lids|bags|cans|jars|wires|sticks|leaves)$/i.test(phrase));
+            if (/^(?:a|an)\s+$/i.test(newArticle?.[0] || '') && clearPlural(proposed.slice(newArticle[0].length)))
                 return fail('Use the plural object without a/an, or specify a complete quantity phrase like "a pair of scissors".');
             const articleFor = word => {
-                if(!/^[a-z][a-z'-]+$/.test(word))return null;
-                const vowel=/^(?:[aeiou]|honest|hour|heir)/i.test(word)&&! /^(?:uni(?:form|que|t|vers|corn)|use|user|usual|utensil|utility|euro|one|once)/i.test(word);
-                return vowel?'an':'a';
+                if (!/^[a-z][a-z'-]+$/.test(word)) return null;
+                const vowel = /^(?:[aeiou]|honest|hour|heir)/i.test(word) && ! /^(?:uni(?:form|que|t|vers|corn)|use|user|usual|utensil|utility|euro|one|once)/i.test(word);
+                return vowel ? 'an' : 'a';
             };
-            if(oldArticle&&!newArticle){
-                const first=proposed.split(/\s+/)[0];
-                const article=/^(?:a|an)\s+$/i.test(oldArticle[0])?articleFor(first):null;
-                value=/^(?:a|an)\s+$/i.test(oldArticle[0])&&clearPlural(proposed)?proposed:article?preserveCase(oldArticle[0].trim(),article)+' '+proposed:oldArticle[0]+proposed;
+            if (oldArticle && !newArticle) {
+                const first = proposed.split(/\s+/)[0];
+                const article = /^(?:a|an)\s+$/i.test(oldArticle[0]) ? articleFor(first) : null;
+                value = /^(?:a|an)\s+$/i.test(oldArticle[0]) && clearPlural(proposed) ? proposed : article ? preserveCase(oldArticle[0].trim(), article) + ' ' + proposed : oldArticle[0] + proposed;
             }
-            else if(newArticle&&!oldArticle&&/^(?:a|an|the|some|this|that|his|her|its|their)\s+$/i.test(prefix)&&span.start===span.objectStart)start=span.fullStart;
-            else if(!newArticle&&!oldArticle&&/^(?:a|an)\s+$/i.test(prefix)&&span.start===span.objectStart){
+            else if (newArticle && !oldArticle && /^(?:a|an|the|some|this|that|his|her|its|their)\s+$/i.test(prefix) && span.start === span.objectStart) start = span.fullStart;
+            else if (!newArticle && !oldArticle && /^(?:a|an)\s+$/i.test(prefix) && span.start === span.objectStart) {
                 // Only adjust the directly adjacent indefinite article for
                 // ordinary words. Acronyms/numbers need an explicit article.
-                const first=proposed.split(/\s+/)[0];
-                const article=articleFor(first);
-                if(clearPlural(proposed)){start=span.fullStart;value=proposed;}
-                else if(article&&key(prefix)!==article){start=span.fullStart;value=preserveCase(prefix.trim(),article)+' '+proposed;}
+                const first = proposed.split(/\s+/)[0];
+                const article = articleFor(first);
+                if (clearPlural(proposed)) { start = span.fullStart; value = proposed; }
+                else if (article && key(prefix) !== article) { start = span.fullStart; value = preserveCase(prefix.trim(), article) + ' ' + proposed; }
             }
-            return {ok:true,start,value};
+            return { ok: true, start, value };
         }
         const reversePairs = new Map([
-            ['open','close'], ['attach','detach'], ['connect','disconnect'],
-            ['fold','unfold'], ['wrap','unwrap'], ['lock','unlock'],
-            ['turn on','turn off'], ['switch on','switch off']
-        ].flatMap(([a,b])=>[[a,b],[b,a]]));
+            ['open', 'close'], ['attach', 'detach'], ['connect', 'disconnect'],
+            ['fold', 'unfold'], ['wrap', 'unwrap'], ['lock', 'unlock'],
+            ['turn on', 'turn off'], ['switch on', 'switch off']
+        ].flatMap(([a, b]) => [[a, b], [b, a]]));
         const surface = /^(?:(?:the|a|an|this|that)\s+)?(?:ground|floor|table|tabletop|shelf|desk|counter|countertop|bench|worktop|workbench|platform|surface|tray|seat|bed|mat|board|stand|rack)$/i;
 
-        function reverseAction(section, target, scan, hand) {
-            const unsupported = () => fail('No clear reverse for "'+target.text+'". Specify the replacement action.');
+        const placements = new Set(['place', 'place on', 'put', 'put on']);
+        function locationAction(text) {
+            const match = key(text).match(/^(.+?) (from|on)(?: (.+))?$/);
+            if (!match || (match[3] && !surface.test(match[3]))) return { verb: text };
+            const verb = match[2] === 'from' ? match[1] : match[1] + ' on';
+            const lemma = actionMap.get(verb)?.[0].lemma;
+            if (match[2] === 'from' ? lemma !== 'pick up' : !['place on', 'put on'].includes(lemma)) return { verb: text };
+            return { verb, surface: match[3] };
+        }
+        function pickupChange(old, value) {
+            const from = actionMap.get(key(old))?.[0].lemma;
+            const to = actionMap.get(key(value))?.[0].lemma;
+            return (from === 'pick up' && placements.has(to)) || (placements.has(from) && to === 'pick up');
+        }
+        function reverseAction(section, target, scan, hand, requested = null) {
+            const unsupported = () => fail('No clear reverse for "' + target.text + '". Specify the replacement action.');
             const forms = actionMap.get(key(target.text)) || [];
             const lemma = forms[0]?.lemma;
             const body = section.text;
@@ -4032,12 +3738,12 @@
             const verb = (base) => {
                 // "Both hands: put ..." uses the plural present form of put.
                 if (hand === 'both' && !target.lead && key(target.text) === lemma && lemma.startsWith('put'))
-                    return {ok:true, value:base};
+                    return { ok: true, value: base };
                 return actionReplacement(target, base, scan);
             };
             const replace = (value) => {
                 const start = section.start + target.start;
-                return {ok:true, changed:true, start, end:start+old.length, old, value:preserveCase(old,value)};
+                return { ok: true, changed: true, start, end: start + old.length, old, value: preserveCase(old, value) };
             };
             const withObject = (base, suffix) => {
                 const inflected = verb(base);
@@ -4047,194 +3753,249 @@
                 const words = split ? [head, object, ...particle] : [inflected.value, object];
                 return replace([...words, suffix].filter(Boolean).join(' '));
             };
+            // A placement can include the surface in the action ("places on
+            // the table") or after a direct object ("places the cup on the table").
+            // Use the same location rewrite for explicit pickup/placement changes.
+            if (['place on', 'put on'].includes(lemma) && !tail && surface.test(object)) {
+                const inflected = verb('pick up');
+                return inflected.ok ? replace(inflected.value + ' from ' + object) : inflected;
+            }
+            if (lemma === 'pick up' && prep === 'from' && surface.test(place))
+                return withObject(requested || (object ? 'put' : 'place'), 'on ' + place);
+            if (['place', 'put', 'put down'].includes(lemma) && ['on', 'onto'].includes(prep) && surface.test(place))
+                return withObject('pick up', 'from ' + place);
+            if (requested) return unsupported();
             if (lemma === 'move' && object) {
                 const path = tail.match(/^from\s+(.+?)\s+to\s+(.+)$/i);
                 if (path && simplePlace(path[1]) && simplePlace(path[2]))
-                    return withObject('move', 'from '+path[2]+' to '+path[1]);
+                    return withObject('move', 'from ' + path[2] + ' to ' + path[1]);
             }
             if (place && !simplePlace(place)) return unsupported();
-            if (lemma === 'put on' && !tail && surface.test(object)) {
-                const inflected = verb('pick up');
-                return inflected.ok ? replace(inflected.value+' from '+object) : inflected;
-            }
             if (lemma === 'pick up' || lemma === 'pull up') {
-                if (prep === 'from' && surface.test(place)) return withObject('put', 'on '+place);
+                if (lemma === 'pull up' && prep === 'from' && surface.test(place)) return withObject('put', 'on ' + place);
                 if (lemma === 'pick up' && !tail && object) return withObject('put down', '');
             }
-            if (['pull up','pull down'].includes(lemma) && !tail &&
+            if (['pull up', 'pull down'].includes(lemma) && !tail &&
                 /^(?:the )?(?:zipper|zip|blind|blinds|shade|sleeve)$/i.test(object))
                 return withObject(lemma === 'pull up' ? 'pull down' : 'pull up', '');
             if (lemma === 'put' || lemma === 'put down') {
-                if (['on','onto'].includes(prep) && surface.test(place)) return withObject('pick up', 'from '+place);
                 if (lemma === 'put down' && !tail && object) return withObject('pick up', '');
-                if (lemma === 'put' && prep === 'into' && object) return withObject('take out', 'of '+place);
+                if (lemma === 'put' && prep === 'into' && object) return withObject('take out', 'of ' + place);
             }
             if (lemma === 'take out' && object && prep === 'of')
-                return withObject('put', 'into '+place);
+                return withObject('put', 'into ' + place);
             const opposite = reversePairs.get(lemma);
             if (opposite && object) {
-                if (lemma === 'attach' && prep === 'to') return withObject(opposite, 'from '+place);
-                if (lemma === 'detach' && prep === 'from') return withObject(opposite, 'to '+place);
+                if (lemma === 'attach' && prep === 'to') return withObject(opposite, 'from ' + place);
+                if (lemma === 'detach' && prep === 'from') return withObject(opposite, 'to ' + place);
                 if (!tail) return withObject(opposite, '');
             }
             return unsupported();
         }
 
-        function plan(caption,cmd,options={}){
-            if(!cmd?.ok)return fail(cmd?.message||'Incomplete action/object edit.');
-            const section=findSection(String(caption||''),cmd.hand);
-            if(!section.ok)return section;
-            let proposed=cmd.value,literal=false;
-            if(VoiceSpelling.isSpecial(proposed)){
-                const parsed=VoiceSpelling.read(proposed,{requireEnd:Boolean(options.requireSpellEnd)});
-                if(!parsed?.ok)return fail(parsed?.message||'Unclear spelling.');
-                proposed=parsed.text;
-                literal=parsed.kind==='literal';
+        function plan(caption, cmd, options = {}) {
+            if (!cmd?.ok) return fail(cmd?.message || 'Incomplete action/object edit.');
+            const section = findSection(String(caption || ''), cmd.hand);
+            if (!section.ok) return section;
+            let proposed = cmd.value, literal = false;
+            if (VoiceSpelling.isSpecial(proposed)) {
+                const parsed = VoiceSpelling.read(proposed, { requireEnd: Boolean(options.requireSpellEnd) });
+                if (!parsed?.ok) return fail(parsed?.message || 'Unclear spelling.');
+                proposed = parsed.text;
+                literal = parsed.kind === 'literal';
             }
-            if(/^(?:is\s+|are\s+)?(?:remain(?:s|ing)?|stay(?:s|ing)?|rest(?:s|ing)?)\s+(?:idle|still)\b/i.test(section.text.trim()))
+            if (/^(?:is\s+|are\s+)?(?:remain(?:s|ing)?|stay(?:s|ing)?|rest(?:s|ing)?)\s+(?:idle|still)\b/i.test(section.text.trim()))
                 return fail('This hand is described as idle/still. Use an explicit whole-hand rewrite for an active action.');
-            const scan=scanBody(section.text,cmd.hand);
-            let target,patch,owner=null;
-            const advanced=Boolean(cmd.number||cmd.occurrence||cmd.qualifier||cmd.qualifierNumber);
+            const scan = scanBody(section.text, cmd.hand);
+            const destination = cmd.kind === 'action' && !literal ? locationAction(proposed) : null;
+            const source = cmd.kind === 'action' && cmd.old ? locationAction(cmd.old) : null;
+            if (destination) proposed = destination.verb;
+            if (source) cmd = { ...cmd, old: source.verb };
+            let target, patch, owner = null;
+            const advanced = Boolean(cmd.number || cmd.occurrence || cmd.qualifier || cmd.qualifierNumber);
             // An ordinal or ASSOCIATION must never use an incomplete hand
             // parse, where an omitted clause could change its meaning/index.
-            if(advanced&&scan.uncertain)return fail('This hand has unclear clauses; an indexed/associated edit would be unsafe. Use an exact named phrase or select it manually.');
-            const within=(x,action)=>x.start>=action.start&&x.end<=action.clauseEnd;
-            const oldObjectMatches=(objects,query)=>{
-                const result=[];
-                for(const obj of objects)for(const hit of exactHits(obj.fullText,query)){
-                    result.push({start:obj.fullStart+hit.index,end:obj.fullStart+hit.index+hit[0].length,
-                        text:hit[0],fullStart:obj.fullStart,objectStart:obj.start,action:obj.action});
+            if (advanced && scan.uncertain) return fail('This hand has unclear clauses; an indexed/associated edit would be unsafe. Use an exact named phrase or select it manually.');
+            const within = (x, action) => x.start >= action.start && x.end <= action.clauseEnd;
+            const oldObjectMatches = (objects, query) => {
+                const result = [];
+                for (const obj of objects) for (const hit of exactHits(obj.fullText, query)) {
+                    result.push({
+                        start: obj.fullStart + hit.index, end: obj.fullStart + hit.index + hit[0].length,
+                        text: hit[0], fullStart: obj.fullStart, objectStart: obj.start, action: obj.action
+                    });
                 }
-                return result.sort((a,b)=>a.start-b.start);
+                return result.sort((a, b) => a.start - b.start);
             };
-            const wholeObject=obj=>({start:obj.start,end:obj.end,text:obj.text,fullStart:obj.fullStart,objectStart:obj.start,action:obj.action});
-            if(cmd.kind==='action'){
-                let candidates=scan.actions;
-                if(cmd.number){
-                    const selected=candidates[cmd.number-1];
-                    candidates=selected?[selected]:[];
+            const wholeObject = obj => ({ start: obj.start, end: obj.end, text: obj.text, fullStart: obj.fullStart, objectStart: obj.start, action: obj.action });
+            if (cmd.kind === 'action') {
+                let candidates = scan.actions;
+                if (cmd.number) {
+                    const selected = candidates[cmd.number - 1];
+                    candidates = selected ? [selected] : [];
                 }
-                if(cmd.qualifier){
+                if (cmd.qualifier) {
                     // Only direct named objects qualify an action; a table
                     // used as a destination is not the acted-on object.
-                    const direct=scan.objects.filter(o=>o.role==='direct');
-                    const owning=new Set(direct.filter(o=>exactHits(o.fullText,cmd.qualifier).some(h=>o.fullStart+h.index+h[0].length===o.end)).map(o=>o.action));
-                    candidates=candidates.filter(a=>owning.has(a));
+                    const direct = scan.objects.filter(o => o.role === 'direct');
+                    const owning = new Set(direct.filter(o => exactHits(o.fullText, cmd.qualifier).some(h => o.fullStart + h.index + h[0].length === o.end)).map(o => o.action));
+                    candidates = candidates.filter(a => owning.has(a));
                 }
-                if(cmd.old)candidates=candidates.filter(a=>actionMatches(a,cmd.old));
-                if(cmd.occurrence){
-                    if(!cmd.old)return fail('An occurrence number needs an explicit old action.');
-                    const selected=candidates[cmd.occurrence-1];
-                    candidates=selected?[selected]:[];
+                if (cmd.old) candidates = candidates.filter(a => actionMatches(a, cmd.old) &&
+                    (!source.surface || key(section.text.slice(a.start, a.clauseEnd).replace(/[.,;!? \t\n]+$/, '')).endsWith(' ' + source.surface)));
+                if (cmd.occurrence) {
+                    if (!cmd.old) return fail('An occurrence number needs an explicit old action.');
+                    const selected = candidates[cmd.occurrence - 1];
+                    candidates = selected ? [selected] : [];
                 }
-                if(candidates.length!==1||(!advanced&&!cmd.old&&scan.uncertain)){
-                    return fail('Specify one '+handName(cmd.hand)+' action. Detected: '+(describe(scan.actions)||'unclear')+
+                if (candidates.length !== 1 || (!advanced && !cmd.old && scan.uncertain)) {
+                    return fail('Specify one ' + handName(cmd.hand) + ' action. Detected: ' + (describe(scan.actions) || 'unclear') +
                         '. Use the action name, number, or its direct object. Nothing changed.');
                 }
-                target=candidates[0];
-                if(target.splitUnclear)return fail('The particle of this action is unclear. Nothing changed.');
-                if(cmd.reverse)return reverseAction(section,target,scan,cmd.hand);
-                if(cmd.old&&scan.uncertain){
-                    const queryForms=actionMap.get(key(cmd.old))||[];
-                    const queryBase=queryForms.find(q=>q.index===0&&q.lemma===key(cmd.old));
-                    const spellings=queryBase?VoiceVocabulary.entries.get(queryBase.lemma):[cmd.old];
-                    const outside=[...new Set(spellings)].flatMap(form=>exactHits(section.text,form))
-                        .filter(hit=>!scan.actions.some(a=>hit.index>=a.start&&hit.index+hit[0].length<=a.end));
-                    if(outside.length)return fail('This action may also occur in an unclear clause. Nothing changed.');
+                target = candidates[0];
+                if (target.splitUnclear) return fail('The particle of this action is unclear. Nothing changed.');
+                if (cmd.reverse) return reverseAction(section, target, scan, cmd.hand);
+                if (cmd.old && scan.uncertain) {
+                    const queryForms = actionMap.get(key(cmd.old)) || [];
+                    const queryBase = queryForms.find(q => q.index === 0 && q.lemma === key(cmd.old));
+                    const spellings = queryBase ? VoiceVocabulary.entries.get(queryBase.lemma) : [cmd.old];
+                    const outside = [...new Set(spellings)].flatMap(form => exactHits(section.text, form))
+                        .filter(hit => !scan.actions.some(a => hit.index >= a.start && hit.index + hit[0].length <= a.end));
+                    if (outside.length) return fail('This action may also occur in an unclear clause. Nothing changed.');
                 }
-                patch=actionReplacement(target,proposed,scan,{literal});
-            }else{
-                let eligibleObjects=scan.objects;
-                if(cmd.qualifier||cmd.qualifierNumber){
-                    const owners=cmd.qualifierNumber?[scan.actions[cmd.qualifierNumber-1]].filter(Boolean):
-                        scan.actions.filter(a=>actionMatches(a,cmd.qualifier));
-                    if(owners.length!==1)return fail('The owning action is missing or ambiguous. Specify "for action number [N]".');
-                    owner=owners[0];eligibleObjects=eligibleObjects.filter(o=>o.action===owner);
+                patch = actionReplacement(target, proposed, scan, { literal });
+                if (patch.ok && !literal && pickupChange(target.text, patch.value)) {
+                    const newLemma = actionMap.get(key(patch.value))[0].lemma;
+                    const edit = reverseAction(section, target, scan, cmd.hand, newLemma.replace(/ on$/, ''));
+                    if (edit.ok && destination.surface && !key(edit.value).endsWith(' ' + destination.surface))
+                        return fail('The requested surface differs from the caption. Specify the full phrase to replace.');
+                    if (edit.ok) return {
+                        ...edit, caret: edit.start + edit.value.length,
+                        text: caption.slice(0, edit.start) + edit.value + caption.slice(edit.end)
+                    };
                 }
-                let matches=[];
-                if(cmd.number){
-                    const direct=eligibleObjects.filter(o=>o.role==='direct');
-                    const selected=direct[cmd.number-1];
-                    if(!selected)return fail('Object number '+cmd.number+' is not available. Numbering counts named direct objects only, not locations/tools.');
-                    matches=cmd.old?oldObjectMatches([selected],cmd.old):[wholeObject(selected)];
-                }else if(cmd.old){
-                    if(!objectTerm(cmd.old))return fail('Say one exact old object name.');
-                    matches=oldObjectMatches(eligibleObjects,cmd.old);
-                }else if(owner){
+            } else {
+                let eligibleObjects = scan.objects;
+                if (cmd.qualifier || cmd.qualifierNumber) {
+                    const owners = cmd.qualifierNumber ? [scan.actions[cmd.qualifierNumber - 1]].filter(Boolean) :
+                        scan.actions.filter(a => actionMatches(a, cmd.qualifier));
+                    if (owners.length !== 1) return fail('The owning action is missing or ambiguous. Specify "for action number [N]".');
+                    owner = owners[0]; eligibleObjects = eligibleObjects.filter(o => o.action === owner);
+                }
+                let matches = [];
+                if (cmd.number) {
+                    const direct = eligibleObjects.filter(o => o.role === 'direct');
+                    const selected = direct[cmd.number - 1];
+                    if (!selected) return fail('Object number ' + cmd.number + ' is not available. Numbering counts named direct objects only, not locations/tools.');
+                    matches = cmd.old ? oldObjectMatches([selected], cmd.old) : [wholeObject(selected)];
+                } else if (cmd.old) {
+                    if (!objectTerm(cmd.old)) return fail('Say one exact old object name.');
+                    matches = oldObjectMatches(eligibleObjects, cmd.old);
+                } else if (owner) {
                     // With an owning action specified, a unique direct named
                     // object is enough, even when it also names a destination.
-                    const direct=eligibleObjects.filter(o=>o.role==='direct');
-                    if(direct.length===1&&!/\s/.test(direct[0].text))matches=[wholeObject(direct[0])];
-                }else if(scan.objects.length===1&&scan.actions.length===1&&!scan.uncertain&&
-                    scan.objects[0].role==='direct'&&!/\s/.test(scan.objects[0].text)){
-                    matches=[wholeObject(scan.objects[0])];
+                    const direct = eligibleObjects.filter(o => o.role === 'direct');
+                    if (direct.length === 1 && !/\s/.test(direct[0].text)) matches = [wholeObject(direct[0])];
+                } else if (scan.objects.length === 1 && scan.actions.length === 1 && !scan.uncertain &&
+                    scan.objects[0].role === 'direct' && !/\s/.test(scan.objects[0].text)) {
+                    matches = [wholeObject(scan.objects[0])];
                 }
-                if(cmd.old&&!cmd.number){
+                if (cmd.old && !cmd.number) {
                     // Guard unparsed repeats even for an explicit occurrence:
                     // all mentions in the specified action scope must match
                     // real object spans before numbering can be trusted.
-                    const mentions=exactHits(section.text,cmd.old).filter(h=>{
-                        const span={start:h.index,end:h.index+h[0].length};
-                        return (!owner||within(span,owner))&&!scan.actions.some(a=>
-                            (span.start>=a.start&&span.end<=a.end)||(a.split&&span.start>=a.split.start&&span.end<=a.split.end));
+                    const mentions = exactHits(section.text, cmd.old).filter(h => {
+                        const span = { start: h.index, end: h.index + h[0].length };
+                        return (!owner || within(span, owner)) && !scan.actions.some(a =>
+                            (span.start >= a.start && span.end <= a.end) || (a.split && span.start >= a.split.start && span.end <= a.split.end));
                     });
-                    if(cmd.occurrence){
-                        if(mentions.length!==matches.length)return fail('Some repeated mentions could not be confirmed as objects. Nothing changed.');
-                        const selected=matches[cmd.occurrence-1];matches=selected?[selected]:[];
-                    }else if(mentions.length>1)return fail('The old object occurs more than once. Specify "occurrence two", or name its owning action. Nothing changed.');
+                    if (cmd.occurrence) {
+                        if (mentions.length !== matches.length) return fail('Some repeated mentions could not be confirmed as objects. Nothing changed.');
+                        const selected = matches[cmd.occurrence - 1]; matches = selected ? [selected] : [];
+                    } else if (mentions.length > 1) return fail('The old object occurs more than once. Specify "occurrence two", or name its owning action. Nothing changed.');
                 }
-                if(matches.length!==1)return fail('Specify one exact '+handName(cmd.hand)+' object. Detected: '+(describe(eligibleObjects)||'no clear object')+
+                if (matches.length !== 1) return fail('Specify one exact ' + handName(cmd.hand) + ' object. Detected: ' + (describe(eligibleObjects) || 'no clear object') +
                     '. Use "from [old] to [new]", object number, or its owning action. Nothing changed.');
-                target=matches[0];
-                patch=objectReplacement(section.text,target,proposed);
+                target = matches[0];
+                patch = objectReplacement(section.text, target, proposed);
             }
-            if(!patch.ok)return patch;
-            const start=section.start+(patch.start??target.start);
-            const end=section.start+target.end;
-            const old=String(caption).slice(start,end);
-            const value=preserveCase(old,patch.value);
+            if (!patch.ok) return patch;
+            const start = section.start + (patch.start ?? target.start);
+            const end = section.start + target.end;
+            const old = String(caption).slice(start, end);
+            const value = preserveCase(old, patch.value);
             // Preserve the natural object/particle order. For a known
             // separable replacement, "picks it up" becomes "puts it down",
             // not "puts down it". A simple verb removes only the old particle.
             // The two patches remain a single undoable caption update.
-            if(cmd.kind==='action'&&key(target.text)===key(patch.value))
-                return {ok:true,changed:false,text:String(caption),caret:end,old:target.text,value:patch.value};
-            if(cmd.kind==='action'&&target.split){
-                const src=String(caption);
-                const particleStart=section.start+target.split.start, particleEnd=section.start+target.split.end;
-                const removeStart=section.start+target.split.removeStart;
-                if(removeStart<end||particleEnd>section.end||removeStart>=particleEnd||particleStart<removeStart)
+            if (cmd.kind === 'action' && key(target.text) === key(patch.value))
+                return { ok: true, changed: false, text: String(caption), caret: end, old: target.text, value: patch.value };
+            if (cmd.kind === 'action' && target.split) {
+                const src = String(caption);
+                const particleStart = section.start + target.split.start, particleEnd = section.start + target.split.end;
+                const removeStart = section.start + target.split.removeStart;
+                if (removeStart < end || particleEnd > section.end || removeStart >= particleEnd || particleStart < removeStart)
                     return fail('Particle offsets are unclear. Nothing changed.');
-                if(splitForms.has(key(patch.value))){
-                    const [verb,...particle]=patch.value.split(' ');
-                    const text=src.slice(0,start)+preserveCase(old,verb)+src.slice(end,particleStart)+particle.join(' ')+src.slice(particleEnd);
-                    return {ok:true,changed:true,text,caret:start+verb.length,old:target.text,value:patch.value};
+                if (splitForms.has(key(patch.value))) {
+                    const [verb, ...particle] = patch.value.split(' ');
+                    const text = src.slice(0, start) + preserveCase(old, verb) + src.slice(end, particleStart) + particle.join(' ') + src.slice(particleEnd);
+                    return { ok: true, changed: true, text, caret: start + verb.length, old: target.text, value: patch.value };
                 }
-                const text=src.slice(0,start)+value+src.slice(end,removeStart)+src.slice(particleEnd);
-                return {ok:true,changed:true,text,caret:start+value.length,old:target.text,value:patch.value};
+                const text = src.slice(0, start) + value + src.slice(end, removeStart) + src.slice(particleEnd);
+                return { ok: true, changed: true, text, caret: start + value.length, old: target.text, value: patch.value };
             }
-            if(cmd.kind==='action'&&splitForms.has(key(patch.value))){
-                const needsSplit=target.directPronoun||/\bin place$/i.test(patch.value);
-                if(needsSplit){
-                    let at=target.directPronoun?.end;
-                    if(!at){
-                        const direct=scan.objects.filter(o=>o.action===target&&o.role==='direct');
-                        if(direct.length!==1)return fail('The replacement requires a clear direct object. Nothing changed.');
-                        at=direct[0].end;
+            if (cmd.kind === 'action' && splitForms.has(key(patch.value))) {
+                const needsSplit = target.directPronoun || /\bin place$/i.test(patch.value);
+                if (needsSplit) {
+                    let at = target.directPronoun?.end;
+                    if (!at) {
+                        const direct = scan.objects.filter(o => o.action === target && o.role === 'direct');
+                        if (direct.length !== 1) return fail('The replacement requires a clear direct object. Nothing changed.');
+                        at = direct[0].end;
                     }
-                    const insert=section.start+at;
-                    if(insert<=end||insert>section.end)return fail('Object offsets are unclear. Nothing changed.');
-                    const [verb,...particle]=patch.value.split(' '), src=String(caption);
-                    const text=src.slice(0,start)+preserveCase(old,verb)+src.slice(end,insert)+' '+particle.join(' ')+src.slice(insert);
-                    return {ok:true,changed:true,text,caret:start+verb.length,old:target.text,value:patch.value};
+                    const insert = section.start + at;
+                    if (insert <= end || insert > section.end) return fail('Object offsets are unclear. Nothing changed.');
+                    const [verb, ...particle] = patch.value.split(' '), src = String(caption);
+                    const text = src.slice(0, start) + preserveCase(old, verb) + src.slice(end, insert) + ' ' + particle.join(' ') + src.slice(insert);
+                    return { ok: true, changed: true, text, caret: start + verb.length, old: target.text, value: patch.value };
                 }
             }
-            const text=String(caption).slice(0,start)+value+String(caption).slice(end);
-            if(key(old)===key(value))return {ok:true,changed:false,text:String(caption),caret:end,old,value};
-            return {ok:true,changed:true,text,caret:start+value.length,old,value};
+            const text = String(caption).slice(0, start) + value + String(caption).slice(end);
+            if (key(old) === key(value)) return { ok: true, changed: false, text: String(caption), caret: end, old, value };
+            return { ok: true, changed: true, text, caret: start + value.length, old, value };
         }
-        function reverse(raw, bridge) {
+        function changePickup(raw, bridge, options) {
+            const match = VoiceCaptionOps.cleanCommand(raw).match(
+                /^(?:change|replace|fix|update) (?:the )?(?:(action) (?:from (.+?) )?|(.+?) )(?:to|with) (.+)$/i);
+            if (!match) return null;
+            const old = match[2] || match[3], value = match[4];
+            const source = old && locationAction(old);
+            const verb = locationAction(value).verb;
+            if (old ? !pickupChange(source.verb, verb) : !actionMap.has(key(verb))) return null;
+            const caption = bridge.getCaptionText();
+            const selection = bridge.getSelection();
+            const matches = [];
+            for (const hand of ['left', 'right', 'both']) {
+                const section = findSection(caption, hand);
+                if (!section.ok) continue;
+                const scan = scanBody(section.text, hand);
+                scan.actions.forEach((action, index) => {
+                    if (old ? !actionMatches(action, source.verb) : !pickupChange(action.text, verb)) return;
+                    const start = section.start + action.start, end = section.start + action.clauseEnd;
+                    const selected = selection && selection.start >= start && selection.start < end && selection.end <= end;
+                    matches.push({ hand, number: index + 1, selected });
+                });
+            }
+            if (!matches.length) return null;
+            const candidates = matches.filter(item => item.selected);
+            const target = candidates.length === 1 ? candidates[0] : matches.length === 1 ? matches[0] : null;
+            if (!target) {
+                bridge.status('Choose a hand or place the cursor inside one matching action.');
+                return false;
+            }
+            return apply(caption, { ok: true, kind: 'action', hand: target.hand, number: target.number, old, value }, bridge, options);
+        }
+        function reverse(raw, bridge, { keyboard = false } = {}) {
             const text = VoiceCaptionOps.cleanCommand(raw);
             const match = text.match(/^reverse (?:the )?(?:(left|right|both|each) hands? )?(?:(\w+) )?action(?: number (\w+)| for (.+))?$/i);
             const reject = message => { bridge.status(message); return false; };
@@ -4244,70 +4005,83 @@
             const number = ordinal(match[2] || match[3]);
             if ((match[2] || match[3]) && !number) return reject('Choose an action number from 1 to 99.');
             let hand = key(match[1]);
-            const cmd = {ok:true, kind:'action', reverse:true, number, qualifier:match[4]};
+            const cmd = { ok: true, kind: 'action', reverse: true, number, qualifier: match[4] };
             if (!hand) {
                 const selection = bridge.getSelection();
                 const selected = [];
-                for (const kind of ['left','right','both']) {
-                    const section = findSection(caption,kind);
-                    if (!section.ok || !selection) continue;
-                    const scan = scanBody(section.text,kind);
+                const sections = [];
+                for (const kind of ['left', 'right', 'both']) {
+                    const section = findSection(caption, kind);
+                    if (!section.ok) continue;
+                    sections.push(kind);
+                    if (!selection) continue;
+                    const scan = scanBody(section.text, kind);
                     scan.actions.forEach((action, index) => {
                         const start = section.start + action.start;
                         const end = section.start + action.clauseEnd;
-                        if (selection.start >= start && selection.start < end && selection.end <= end)
-                            selected.push({hand:kind, number:index+1});
+                        if (selection.start >= start && (keyboard || selection.start < end) && selection.end <= end)
+                            selected.push({ hand: kind, number: index + 1 });
                     });
                 }
-                if (selected.length !== 1 || number || cmd.qualifier)
-                    return reject('Place the cursor inside one action or name the hand.');
-                hand = selected[0].hand;
-                cmd.number = selected[0].number;
+                if (selected.length === 1 && !number && !cmd.qualifier) {
+                    hand = selected[0].hand;
+                    cmd.number = selected[0].number;
+                } else if (keyboard && sections.length === 1 && (!selection || selection.start === selection.end)) {
+                    // A single hand can be reversed from the workspace without opening its editor.
+                    // The planner still requires exactly one unambiguous action.
+                    hand = sections[0];
+                } else {
+                    return reject(keyboard ? 'Place the cursor inside one action to reverse it.' :
+                        'Place the cursor inside one action or name the hand.');
+                }
             }
-            const hands = hand === 'each' ? ['left','right'] : [hand];
-            const edits = hands.map(kind => plan(caption,{...cmd,hand:kind}));
+            const hands = hand === 'each' ? ['left', 'right'] : [hand];
+            const edits = hands.map(kind => plan(caption, { ...cmd, hand: kind }));
             const failed = edits.find(edit => !edit.ok);
             if (failed) return reject(failed.message);
             let result = caption;
-            for (const edit of edits.sort((a,b)=>b.start-a.start))
-                result = result.slice(0,edit.start) + edit.value + result.slice(edit.end);
+            for (const edit of edits.sort((a, b) => b.start - a.start))
+                result = result.slice(0, edit.start) + edit.value + result.slice(edit.end);
             const first = edits.at(-1);
-            if (!bridge.applyCaptionText(result,{caret:first.start+first.value.length})) return false;
-            bridge.setMode('COMMAND');
-            bridge.status(edits.map(edit=>edit.old+' → '+edit.value).join(' · '));
+            if (!bridge.applyCaptionText(result, { caret: first.start + first.value.length })) return false;
+            if (keyboard) bridge.invalidateVoiceInput();
+            else bridge.setMode('COMMAND');
+            bridge.status(edits.map(edit => edit.old + ' → ' + edit.value).join(' · '));
             return true;
         }
-        function apply(caption,cmd,bridge,options={}){
-            const result=plan(caption,cmd,options);
-            VoiceTrace.emit('HAND_EDIT_PLAN',()=>({command:cmd,ok:result.ok,changed:result.changed,
-                reason:result.message,matched:result.old,replacement:result.value,caret:result.caret,
-                proposedCaption:result.text}));
-            if(!result.ok){
-                if(VOICE_DEBUG)console.log('[LABOUR Voice][REJECTED HAND EDIT]',result.message);
-                bridge.captureFailedHandEdit?.(caption,cmd,result);
-                bridge.status(result.message);return false;
+        function apply(caption, cmd, bridge, options = {}) {
+            const result = plan(caption, cmd, options);
+            VoiceTrace.emit('HAND_EDIT_PLAN', () => ({
+                command: cmd, ok: result.ok, changed: result.changed,
+                reason: result.message, matched: result.old, replacement: result.value, caret: result.caret,
+                proposedCaption: result.text
+            }));
+            if (!result.ok) {
+                if (VOICE_DEBUG) console.log('[LABOUR Voice][REJECTED HAND EDIT]', result.message);
+                bridge.captureFailedHandEdit?.(caption, cmd, result);
+                bridge.status(result.message); return false;
             }
-            if(!result.changed){bridge.status('That '+cmd.kind+' is already present. Nothing changed.');return true;}
+            if (!result.changed) { bridge.status('That ' + cmd.kind + ' is already present. Nothing changed.'); return true; }
             // Existing path owns undo, read-only checks, and coverage bookkeeping.
-            if(!bridge.applyCaptionText(result.text,{caret:result.caret}))return false;
+            if (!bridge.applyCaptionText(result.text, { caret: result.caret })) return false;
             bridge.setMode?.('COMMAND');
-            bridge.status('['+handName(cmd.hand)+'] '+cmd.kind+': '+result.old+' → '+result.value);
+            bridge.status('[' + handName(cmd.hand) + '] ' + cmd.kind + ': ' + result.old + ' → ' + result.value);
             return true;
         }
-        function choose(finals,context){
-            const primary=parse(finals[0]);
-            if(!primary)return null;
-            if(!primary.ok||VoiceSpelling.isSpecial(primary.value))return {text:finals[0],source:'final-0'};
+        function choose(finals, context) {
+            const primary = parse(finals[0]);
+            if (!primary) return null;
+            if (!primary.ok || VoiceSpelling.isSpecial(primary.value)) return { text: finals[0], source: 'final-0' };
             // No candidate or interim may change hand, edit type, or old
             // target. Only replacement payloads participate in ranking.
-            const comparable=finals.map(parse).filter(p=>p?.ok&&p.hand===primary.hand&&p.kind===primary.kind&&key(p.old)===key(primary.old)&&p.number===primary.number&&p.occurrence===primary.occurrence&&key(p.qualifier)===key(primary.qualifier)&&p.qualifierNumber===primary.qualifierNumber);
-            const picked=VoiceVocabulary.choose(comparable.map(p=>p.value),context,
-                {actionPrefix:primary.kind==='action'?handName(primary.hand):'',kind:primary.kind});
+            const comparable = finals.map(parse).filter(p => p?.ok && p.hand === primary.hand && p.kind === primary.kind && key(p.old) === key(primary.old) && p.number === primary.number && p.occurrence === primary.occurrence && key(p.qualifier) === key(primary.qualifier) && p.qualifierNumber === primary.qualifierNumber);
+            const picked = VoiceVocabulary.choose(comparable.map(p => p.value), context,
+                { actionPrefix: primary.kind === 'action' ? handName(primary.hand) : '', kind: primary.kind });
             // Keep the original transcript when unchanged. Otherwise route a
             // canonical command with the primary target and chosen new value.
-            return {...picked,text: picked.text===primary.value?finals[0]:primary.prefix+picked.text};
+            return { ...picked, text: picked.text === primary.value ? finals[0] : primary.prefix + picked.text };
         }
-        return Object.freeze({parse,plan,apply,choose,scanBody,findSection,actionMatches,reverse});
+        return Object.freeze({ parse, plan, apply, choose, scanBody, findSection, actionMatches, reverse, changePickup });
     })();
 
 
@@ -4317,338 +4091,342 @@
     // annotation corrections, synthetic input, spelling/literal commands,
     // errors, workflow commands, and selection changes are not training data.
     const VoicePersonalMemory = (() => {
-        const MAX_RECORDS=300, MAX_HITS=5, MIN_REPEAT=2, TTL=45000, IDLE=1500;
-        const STORAGE='labour.voice.personal.v1.';
-        const guard=/^(?:action|object|actions|objects|number|occurrence|first|second|third|fourth|fifth|hand|hands|left|right|both|spell|literal|help|confirm|submit|undo|delete|replace|correct|change|next|previous|error|idle|unknown|none|no|yes|not|and|or|with|from|into|onto|before|after|should|would|could|must|will)$/i;
-        const safe = w => typeof w==='string' && /^[a-z]{3,30}$/.test(w) && VoiceVocabulary.eligible(w)&&!guard.test(w);
-        const tokens = text=>[...String(text||'').matchAll(/[a-z0-9]+(?:['’-][a-z0-9]+)*/gi)]
-            .map(m=>({word:m[0].toLowerCase(),raw:m[0],start:m.index,end:m.index+m[0].length}));
-        const key = x=>String(x||'').trim().toLowerCase().replace(/\s+/g,' ');
-        const sameScope=(a,b)=>!!a&&!!b&&a.profile===b.profile&&a.clipKey===b.clipKey&&a.owner===b.owner;
-        const actionKnown=w=>VoiceVocabulary.actionForms.has(w);
-        const actionRefs=new Map();
-        for(const [lemma,forms] of VoiceVocabulary.entries){
-            if(lemma.includes(' '))continue;
-            forms.forEach((form,index)=>{
-                if(!actionRefs.has(form))actionRefs.set(form,[]);
-                actionRefs.get(form).push({lemma,index});
+        const MAX_RECORDS = 300, MAX_HITS = 5, MIN_REPEAT = 2, TTL = 45000, IDLE = 1500;
+        const STORAGE = 'labour.voice.personal.v1.';
+        const guard = /^(?:action|object|actions|objects|number|occurrence|first|second|third|fourth|fifth|hand|hands|left|right|both|spell|literal|help|confirm|submit|undo|delete|replace|correct|change|next|previous|error|idle|unknown|none|no|yes|not|and|or|with|from|into|onto|before|after|should|would|could|must|will)$/i;
+        const safe = w => typeof w === 'string' && /^[a-z]{3,30}$/.test(w) && VoiceVocabulary.eligible(w) && !guard.test(w);
+        const tokens = text => [...String(text || '').matchAll(/[a-z0-9]+(?:['’-][a-z0-9]+)*/gi)]
+            .map(m => ({ word: m[0].toLowerCase(), raw: m[0], start: m.index, end: m.index + m[0].length }));
+        const key = x => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const sameScope = (a, b) => !!a && !!b && a.profile === b.profile && a.clipKey === b.clipKey && a.owner === b.owner;
+        const actionKnown = w => VoiceVocabulary.actionForms.has(w);
+        const actionRefs = new Map();
+        for (const [lemma, forms] of VoiceVocabulary.entries) {
+            if (lemma.includes(' ')) continue;
+            forms.forEach((form, index) => {
+                if (!actionRefs.has(form)) actionRefs.set(form, []);
+                actionRefs.get(form).push({ lemma, index });
             });
         }
-        const refs=w=>actionRefs.get(w)||[];
-        const sameLemma=(a,b)=>refs(a).some(x=>refs(b).some(y=>x.lemma===y.lemma));
-        const close=(a,b)=>safe(a)&&safe(b)&&a!==b&&(VoiceVocabulary.similar(a,b)||
-            (Math.min(a.length,b.length)>=6&&Math.abs(a.length-b.length)<=2&&
-                VoiceVocabulary.phoneticKey(a).length>=3&&VoiceVocabulary.phoneticKey(a)===VoiceVocabulary.phoneticKey(b)));
-        function changedRange(before,after){
-            if(before===after)return null;
-            let lo=0,hi=after.length,oldHi=before.length;
-            while(lo<hi&&lo<oldHi&&before[lo]===after[lo])lo++;
-            while(hi>lo&&oldHi>lo&&before[oldHi-1]===after[hi-1]){hi--;oldHi--;}
-            return hi>lo?{lo,hi}:null; // deletion-only voice edits never train
+        const refs = w => actionRefs.get(w) || [];
+        const sameLemma = (a, b) => refs(a).some(x => refs(b).some(y => x.lemma === y.lemma));
+        const close = (a, b) => safe(a) && safe(b) && a !== b && (VoiceVocabulary.similar(a, b) ||
+            (Math.min(a.length, b.length) >= 6 && Math.abs(a.length - b.length) <= 2 &&
+                VoiceVocabulary.phoneticKey(a).length >= 3 && VoiceVocabulary.phoneticKey(a) === VoiceVocabulary.phoneticKey(b)));
+        function changedRange(before, after) {
+            if (before === after) return null;
+            let lo = 0, hi = after.length, oldHi = before.length;
+            while (lo < hi && lo < oldHi && before[lo] === after[lo]) lo++;
+            while (hi > lo && oldHi > lo && before[oldHi - 1] === after[hi - 1]) { hi--; oldHi--; }
+            return hi > lo ? { lo, hi } : null; // deletion-only voice edits never train
         }
-        function oneWord(before,after){
-            const x=tokens(before),y=tokens(after);
-            if(x.length!==y.length)return null;
-            const changed=x.map((w,i)=>w.word!==y[i].word?i:-1).filter(i=>i>=0);
-            if(changed.length!==1)return null;
-            const i=changed[0],old=x[i],next=y[i];
+        function oneWord(before, after) {
+            const x = tokens(before), y = tokens(after);
+            if (x.length !== y.length) return null;
+            const changed = x.map((w, i) => w.word !== y[i].word ? i : -1).filter(i => i >= 0);
+            if (changed.length !== 1) return null;
+            const i = changed[0], old = x[i], next = y[i];
             // Keep leading/trailing text exactly intact: no punctuation,
             // quantity, hand, article, or unrelated edits in this observation.
-            if(!safe(old.word)||!safe(next.word)||
-               before.slice(0,old.start)!==after.slice(0,next.start)||
-               before.slice(old.end)!==after.slice(next.end))return null;
-            return {old,next};
+            if (!safe(old.word) || !safe(next.word) ||
+                before.slice(0, old.start) !== after.slice(0, next.start) ||
+                before.slice(old.end) !== after.slice(next.end)) return null;
+            return { old, next };
         }
-        function roleAt(caption,span,expectedHand=null){
+        function roleAt(caption, span, expectedHand = null) {
             // A recognized heading and a locally parsed action/object span
             // are required. Unknown clauses and arbitrary text don't train.
-            const headings=[...String(caption||'').matchAll(/\b(left|right|both)[ \t]+hands?[ \t]*:/gi)];
-            const h=headings.filter((x,i)=>span.start>=x.index+x[0].length&&span.end<=(headings[i+1]?.index??caption.length));
-            if(h.length!==1)return null;
-            const hand=key(h[0][1]);
-            if((expectedHand&&hand!==expectedHand)||headings.filter(x=>key(x[1])===hand).length!==1)return null;
-            const body=VoiceCaptionOps.findHandBodySpan(caption,hand);
-            if(!body||span.start<body.start||span.end>body.end)return null;
-            const scan=VoiceHandEdits.scanBody(body.text,hand);
-            if(scan.uncertain)return null;
-            const local={start:span.start-body.start,end:span.end-body.start};
-            if(scan.actions.some(a=>local.start>=a.start&&local.end<=a.end))return 'action';
-            if(scan.objects.some(o=>local.start>=o.start&&local.end<=o.end))return 'object';
+            const headings = [...String(caption || '').matchAll(/\b(left|right|both)[ \t]+hands?[ \t]*:/gi)];
+            const h = headings.filter((x, i) => span.start >= x.index + x[0].length && span.end <= (headings[i + 1]?.index ?? caption.length));
+            if (h.length !== 1) return null;
+            const hand = key(h[0][1]);
+            if ((expectedHand && hand !== expectedHand) || headings.filter(x => key(x[1]) === hand).length !== 1) return null;
+            const body = VoiceCaptionOps.findHandBodySpan(caption, hand);
+            if (!body || span.start < body.start || span.end > body.end) return null;
+            const scan = VoiceHandEdits.scanBody(body.text, hand);
+            if (scan.uncertain) return null;
+            const local = { start: span.start - body.start, end: span.end - body.start };
+            if (scan.actions.some(a => local.start >= a.start && local.end <= a.end)) return 'action';
+            if (scan.objects.some(o => local.start >= o.start && local.end <= o.end)) return 'object';
             return null;
         }
-        function selectionKind(caption,field){
-            if(!field||!Number.isInteger(field.selectionStart)||!Number.isInteger(field.selectionEnd))return null;
-            if(field.selectionStart===field.selectionEnd)return null;
-            const match=tokens(caption).filter(t=>t.start>=field.selectionStart&&t.end<=field.selectionEnd);
-            if(match.length!==1||match[0].start!==field.selectionStart||match[0].end!==field.selectionEnd)return null;
-            return roleAt(caption,match[0]);
+        function selectionKind(caption, field) {
+            if (!field || !Number.isInteger(field.selectionStart) || !Number.isInteger(field.selectionEnd)) return null;
+            if (field.selectionStart === field.selectionEnd) return null;
+            const match = tokens(caption).filter(t => t.start >= field.selectionStart && t.end <= field.selectionEnd);
+            if (match.length !== 1 || match[0].start !== field.selectionStart || match[0].end !== field.selectionEnd) return null;
+            return roleAt(caption, match[0]);
         }
-        function contentOf(text,mode,direct){
-            const t=String(text||'').trim();
-            if(!t||VoiceSpelling.isSpecial(t)||mode==='AWAITING_ERROR')return null;
-            if(direct)return {value:t,kind:null};
-            if(VoiceHandCopy.parse(t))return null;
-            const typed=VoiceHandEdits.parse(t);
-            if(typed){
-                if(!typed.ok||VoiceSpelling.isSpecial(typed.value))return null;
-                return {value:typed.value,kind:typed.kind,hand:typed.hand,selector:typed.prefix.toLowerCase()};
+        function contentOf(text, mode, direct) {
+            const t = String(text || '').trim();
+            if (!t || VoiceSpelling.isSpecial(t) || mode === 'AWAITING_ERROR') return null;
+            if (direct) return { value: t, kind: null };
+            if (VoiceHandCopy.parse(t)) return null;
+            const typed = VoiceHandEdits.parse(t);
+            if (typed) {
+                if (!typed.ok || VoiceSpelling.isSpecial(typed.value)) return null;
+                return { value: typed.value, kind: typed.kind, hand: typed.hand, selector: typed.prefix.toLowerCase() };
             }
-            const inline=t.match(/^(?:dictate|type|append)\s+((?!previous\b|to\b|(?:left|right|both)\s+hands?\b).+)$/i);
-            if(inline&&!VoiceSpelling.isSpecial(inline[1]))return {value:inline[1],kind:null};
-            const hand=t.match(/^(?:the\s+)?(left|right)\s+hand\s+(.+)$/i);
-            if(hand&&!VoiceSpelling.isSpecial(hand[2]))return {value:hand[2],kind:null,hand:key(hand[1])};
+            const inline = t.match(/^(?:dictate|type|append)\s+((?!previous\b|to\b|(?:left|right|both)\s+hands?\b).+)$/i);
+            if (inline && !VoiceSpelling.isSpecial(inline[1])) return { value: inline[1], kind: null };
+            const hand = t.match(/^(?:the\s+)?(left|right)\s+hand\s+(.+)$/i);
+            if (hand && !VoiceSpelling.isSpecial(hand[2])) return { value: hand[2], kind: null, hand: key(hand[1]) };
             // Only plain dictated content. Don't learn from the generic
             // editing, description-copy, metadata, error, or workflow router.
-            if(mode==='DICTATE'&&!/^(?:please\s+)?(?:(?:in|on)\s+(?:the\s+)?(?:left|right|both)\s+hands?\b|(?:replace|change|fix|update|edit|rewrite|delete|remove|cut|drop|select|pick|find|insert|add|swap|switch|shorten|undo|clear|before|after|go|jump|move|next|previous|confirm|submit|save|cancel|stop|end|exit|start|show|hide|open|close|error|scene|command|mic|voice|use|copy|suggestion|description|spell|literal)\b)/i.test(t))
-                return {value:t,kind:null};
+            if (mode === 'DICTATE' && !/^(?:please\s+)?(?:(?:in|on)\s+(?:the\s+)?(?:left|right|both)\s+hands?\b|(?:replace|change|fix|update|edit|rewrite|delete|remove|cut|drop|select|pick|find|insert|add|swap|switch|shorten|undo|clear|before|after|go|jump|move|next|previous|confirm|submit|save|cancel|stop|end|exit|start|show|hide|open|close|error|scene|command|mic|voice|use|copy|suggestion|description|spell|literal)\b)/i.test(t))
+                return { value: t, kind: null };
             return null;
         }
-        function intent(primary,picked,mode,direct=false){
-            const raw=contentOf(primary,mode,direct), chosen=contentOf(picked?.text,mode,direct);
-            if(!raw||!chosen||raw.kind!==chosen.kind||raw.hand!==chosen.hand||raw.selector!==chosen.selector)return null;
-            return {raw:raw.value,chosen:chosen.value,kind:chosen.kind,hand:chosen.hand,mapped:picked?.source==='personal-history'?picked.edits||[]:[]};
+        function intent(primary, picked, mode, direct = false) {
+            const raw = contentOf(primary, mode, direct), chosen = contentOf(picked?.text, mode, direct);
+            if (!raw || !chosen || raw.kind !== chosen.kind || raw.hand !== chosen.hand || raw.selector !== chosen.selector) return null;
+            return { raw: raw.value, chosen: chosen.value, kind: chosen.kind, hand: chosen.hand, mapped: picked?.source === 'personal-history' ? picked.edits || [] : [] };
         }
-        function adaptRawAction(raw,applied,corrected){
+        function adaptRawAction(raw, applied, corrected) {
             // A spoken base verb may have been inflected by the typed edit
             // (fold -> folds). Record the actually spoken base and the
             // appropriate base of the corrected verb, if unambiguous.
-            const oldR=refs(raw), appliedR=refs(applied), newR=refs(corrected), out=new Set();
-            for(const x of oldR)for(const a of appliedR)if(a.lemma===x.lemma)
-                for(const n of newR)if(n.index===a.index)out.add(VoiceVocabulary.entries.get(n.lemma)[x.index]);
-            return out.size===1?[...out][0]:null;
+            const oldR = refs(raw), appliedR = refs(applied), newR = refs(corrected), out = new Set();
+            for (const x of oldR) for (const a of appliedR) if (a.lemma === x.lemma)
+                for (const n of newR) if (n.index === a.index) out.add(VoiceVocabulary.entries.get(n.lemma)[x.index]);
+            return out.size === 1 ? [...out][0] : null;
         }
-        function observation(pending,manual){
-            const diff=oneWord(pending.after,manual);
-            if(!diff)return null;
-            if(diff.old.end<=pending.range.lo||diff.old.start>=pending.range.hi)return null;
-            const kind=roleAt(manual,diff.next,pending.intent.hand), beforeKind=roleAt(pending.after,diff.old,pending.intent.hand);
-            if(!kind||(pending.intent.kind&&kind!==pending.intent.kind)||(beforeKind&&beforeKind!==kind))return null;
-            const raw=tokens(pending.intent.raw),chosen=tokens(pending.intent.chosen);
-            if(raw.length!==chosen.length)return null;
+        function observation(pending, manual) {
+            const diff = oneWord(pending.after, manual);
+            if (!diff) return null;
+            if (diff.old.end <= pending.range.lo || diff.old.start >= pending.range.hi) return null;
+            const kind = roleAt(manual, diff.next, pending.intent.hand), beforeKind = roleAt(pending.after, diff.old, pending.intent.hand);
+            if (!kind || (pending.intent.kind && kind !== pending.intent.kind) || (beforeKind && beforeKind !== kind)) return null;
+            const raw = tokens(pending.intent.raw), chosen = tokens(pending.intent.chosen);
+            if (raw.length !== chosen.length) return null;
             // Require precisely one payload token associated with the edited
             // caption word. Typed actions may inflect it on application.
-            const hit=chosen.map((w,i)=>w.word===diff.old.word||(kind==='action'&&sameLemma(w.word,diff.old.word))?i:-1).filter(i=>i>=0);
-            if(hit.length!==1)return null;
-            const rawWord=raw[hit[0]].word, used=chosen[hit[0]].word;
-            let corrected=diff.next.word;
-            if(kind==='action'&&used!==diff.old.word){
-                const adapted=adaptRawAction(used,diff.old.word,corrected);
-                if(!adapted)return null;
-                corrected=adapted;
+            const hit = chosen.map((w, i) => w.word === diff.old.word || (kind === 'action' && sameLemma(w.word, diff.old.word)) ? i : -1).filter(i => i >= 0);
+            if (hit.length !== 1) return null;
+            const rawWord = raw[hit[0]].word, used = chosen[hit[0]].word;
+            let corrected = diff.next.word;
+            if (kind === 'action' && used !== diff.old.word) {
+                const adapted = adaptRawAction(used, diff.old.word, corrected);
+                if (!adapted) return null;
+                corrected = adapted;
             }
-            if(!safe(rawWord)||!safe(corrected))return null;
-            const mapped=pending.intent.mapped.find(e=>key(e.from)===rawWord&&key(e.to)===used&&(!e.kind||e.kind===kind));
+            if (!safe(rawWord) || !safe(corrected)) return null;
+            const mapped = pending.intent.mapped.find(e => key(e.from) === rawWord && key(e.to) === used && (!e.kind || e.kind === kind));
             // A user who corrects a silently applied mapping supplies negative
             // evidence, even if the new word is not a plausible sound match.
-            const negative=mapped&&corrected!==used?{from:rawWord,to:used,kind}:null;
-            if(rawWord===corrected)return negative?{negative,positive:null}:null;
-            if(!close(rawWord,corrected))return negative?{negative,positive:null}:null;
-            if(kind==='action'&&!actionKnown(corrected))return negative?{negative,positive:null}:null;
-            return {negative,positive:{from:rawWord,to:corrected,kind}};
+            const negative = mapped && corrected !== used ? { from: rawWord, to: used, kind } : null;
+            if (rawWord === corrected) return negative ? { negative, positive: null } : null;
+            if (!close(rawWord, corrected)) return negative ? { negative, positive: null } : null;
+            if (kind === 'action' && !actionKnown(corrected)) return negative ? { negative, positive: null } : null;
+            return { negative, positive: { from: rawWord, to: corrected, kind } };
         }
 
-        function failedIntent(primary,cmd){
-            const raw=VoiceHandEdits.parse(primary);
-            if(!cmd?.ok||!raw?.ok||raw.prefix.toLowerCase()!==cmd.prefix.toLowerCase()||
-                key(raw.value)!==key(cmd.value)||VoiceSpelling.isSpecial(cmd.value))return null;
+        function failedIntent(primary, cmd) {
+            const raw = VoiceHandEdits.parse(primary);
+            if (!cmd?.ok || !raw?.ok || raw.prefix.toLowerCase() !== cmd.prefix.toLowerCase() ||
+                key(raw.value) !== key(cmd.value) || VoiceSpelling.isSpecial(cmd.value)) return null;
             // Never learn from ambiguous/unaddressed scope, numbers or
             // qualifiers that STT may have misrecognized.
-            return {...cmd};
+            return { ...cmd };
         }
-        function failedObservation(pending,manual){
-            const before=pending.after,cmd=pending.failed;
-            if(!cmd?.ok||before===manual)return null;
-            const found=new Map();
-            function add(candidate,from,to,recordKind=cmd.kind){
-                from=key(from);to=key(to);
-                if(!close(from,to)||(cmd.kind==='action'&&!actionKnown(to)))return;
-                const result=VoiceHandEdits.plan(before,candidate);
-                if(!result.ok||!result.changed||result.text!==manual)return;
-                found.set(from+'|'+to+'|'+recordKind,{from,to,kind:recordKind});
+        function failedObservation(pending, manual) {
+            const before = pending.after, cmd = pending.failed;
+            if (!cmd?.ok || before === manual) return null;
+            const found = new Map();
+            function add(candidate, from, to, recordKind = cmd.kind) {
+                from = key(from); to = key(to);
+                if (!close(from, to) || (cmd.kind === 'action' && !actionKnown(to))) return;
+                const result = VoiceHandEdits.plan(before, candidate);
+                if (!result.ok || !result.changed || result.text !== manual) return;
+                found.set(from + '|' + to + '|' + recordKind, { from, to, kind: recordKind });
             }
             // A single unknown old or replacement word may be corrected.
             // Replay guarantees exact hand, object, tense and unchanged
             // remainder of the caption, rather than trusting an arbitrary edit.
-            if(cmd.kind==='object'){
-                const diff=oneWord(before,manual);
-                if(!diff||roleAt(before,diff.old,cmd.hand)!=='object'||roleAt(manual,diff.next,cmd.hand)!=='object')return null;
-                if(safe(key(cmd.old))&&!tokens(before).some(t=>t.word===key(cmd.old)))add({...cmd,old:diff.old.word},cmd.old,diff.old.word,'object-target');
-                if(safe(key(cmd.value)))add({...cmd,value:diff.next.word},cmd.value,diff.next.word);
-            }else{
-                const oldSection=VoiceHandEdits.findSection(before,cmd.hand),newSection=VoiceHandEdits.findSection(manual,cmd.hand);
-                if(!oldSection.ok||!newSection.ok)return null;
-                const oldScan=VoiceHandEdits.scanBody(oldSection.text,cmd.hand),newScan=VoiceHandEdits.scanBody(newSection.text,cmd.hand);
-                if(oldScan.uncertain||newScan.uncertain||oldScan.actions.length>20||newScan.actions.length>20)return null;
-                if(safe(key(cmd.old))&&!actionKnown(key(cmd.old))&&!tokens(before).some(t=>t.word===key(cmd.old))&&!cmd.number&&!cmd.occurrence&&!cmd.qualifier&&!cmd.qualifierNumber){
-                    for(const a of oldScan.actions)if(!a.splitUnclear&&safe(key(a.text)))add({...cmd,old:a.text},cmd.old,a.text,'action-target');
+            if (cmd.kind === 'object') {
+                const diff = oneWord(before, manual);
+                if (!diff || roleAt(before, diff.old, cmd.hand) !== 'object' || roleAt(manual, diff.next, cmd.hand) !== 'object') return null;
+                if (safe(key(cmd.old)) && !tokens(before).some(t => t.word === key(cmd.old))) add({ ...cmd, old: diff.old.word }, cmd.old, diff.old.word, 'object-target');
+                if (safe(key(cmd.value))) add({ ...cmd, value: diff.next.word }, cmd.value, diff.next.word);
+            } else {
+                const oldSection = VoiceHandEdits.findSection(before, cmd.hand), newSection = VoiceHandEdits.findSection(manual, cmd.hand);
+                if (!oldSection.ok || !newSection.ok) return null;
+                const oldScan = VoiceHandEdits.scanBody(oldSection.text, cmd.hand), newScan = VoiceHandEdits.scanBody(newSection.text, cmd.hand);
+                if (oldScan.uncertain || newScan.uncertain || oldScan.actions.length > 20 || newScan.actions.length > 20) return null;
+                if (safe(key(cmd.old)) && !actionKnown(key(cmd.old)) && !tokens(before).some(t => t.word === key(cmd.old)) && !cmd.number && !cmd.occurrence && !cmd.qualifier && !cmd.qualifierNumber) {
+                    for (const a of oldScan.actions) if (!a.splitUnclear && safe(key(a.text))) add({ ...cmd, old: a.text }, cmd.old, a.text, 'action-target');
                 }
                 // If the spoken value is already a known verb/phrase, a
                 // manual form change is not a pronunciation error.
-                if(!actionKnown(key(cmd.value))){
-                    const raw=key(cmd.value).split(' ');
-                    for(const a of newScan.actions){
-                        const actual=key(a.text).split(' ');
-                        if(raw.length!==actual.length)continue;
-                        const changed=raw.map((w,i)=>w!==actual[i]?i:-1).filter(i=>i>=0);
-                        if(changed.length!==1||changed[0]!==0||a.splitUnclear)continue;
-                        const i=changed[0];
-                        add({...cmd,value:a.text},raw[i],actual[i]);
+                if (!actionKnown(key(cmd.value))) {
+                    const raw = key(cmd.value).split(' ');
+                    for (const a of newScan.actions) {
+                        const actual = key(a.text).split(' ');
+                        if (raw.length !== actual.length) continue;
+                        const changed = raw.map((w, i) => w !== actual[i] ? i : -1).filter(i => i >= 0);
+                        if (changed.length !== 1 || changed[0] !== 0 || a.splitUnclear) continue;
+                        const i = changed[0];
+                        add({ ...cmd, value: a.text }, raw[i], actual[i]);
                     }
                 }
             }
-            return found.size===1?{positive:[...found.values()][0],negative:null}:null;
+            return found.size === 1 ? { positive: [...found.values()][0], negative: null } : null;
         }
-        function normalize(records){
-            if(!Array.isArray(records))return [];
-            return records.filter(r=>r&&safe(r.from)&&safe(r.to)&&r.from!==r.to&&
-                (['action','object','action-target','object-target'].includes(r.kind))&&Array.isArray(r.hits))
-                .map(r=>({from:r.from,to:r.to,kind:r.kind,
-                    hits:[...new Set(r.hits.filter(h=>typeof h==='string'&&/^[a-f0-9]{16,64}$/i.test(h)))].slice(-MAX_HITS),
-                    misses:Math.max(0,Math.min(MAX_HITS,Number.isInteger(r.misses)?r.misses:0)),
-                    seen:Number.isFinite(r.seen)?r.seen:0}))
-                .sort((a,b)=>b.seen-a.seen).slice(0,MAX_RECORDS);
+        function normalize(records) {
+            if (!Array.isArray(records)) return [];
+            return records.filter(r => r && safe(r.from) && safe(r.to) && r.from !== r.to &&
+                (['action', 'object', 'action-target', 'object-target'].includes(r.kind)) && Array.isArray(r.hits))
+                .map(r => ({
+                    from: r.from, to: r.to, kind: r.kind,
+                    hits: [...new Set(r.hits.filter(h => typeof h === 'string' && /^[a-f0-9]{16,64}$/i.test(h)))].slice(-MAX_HITS),
+                    misses: Math.max(0, Math.min(MAX_HITS, Number.isInteger(r.misses) ? r.misses : 0)),
+                    seen: Number.isFinite(r.seen) ? r.seen : 0
+                }))
+                .sort((a, b) => b.seen - a.seen).slice(0, MAX_RECORDS);
         }
         class Store {
-            constructor({read,write,now=Date.now}={}){
-                this.read=read||((k)=>typeof GM_getValue==='function'?GM_getValue(k,[]):[]);
-                this.write=write||((k,v)=>{if(typeof GM_setValue==='function')GM_setValue(k,v);});
-                this.now=now;
+            constructor({ read, write, now = Date.now } = {}) {
+                this.read = read || ((k) => typeof GM_getValue === 'function' ? GM_getValue(k, []) : []);
+                this.write = write || ((k, v) => { if (typeof GM_setValue === 'function') GM_setValue(k, v); });
+                this.now = now;
             }
-            snapshot(profile){
-                if(!profile)return [];
-                try{return normalize(this.read(STORAGE+profile));}catch{return [];}
+            snapshot(profile) {
+                if (!profile) return [];
+                try { return normalize(this.read(STORAGE + profile)); } catch { return []; }
             }
-            remember(scope,obs){
-                if(!scope?.profile||!scope?.clipKey||!obs||(!obs.positive&&!obs.negative))return false;
-                let records=this.snapshot(scope.profile),changed=false;
-                if(obs.negative){
-                    const n=obs.negative,r=records.find(x=>x.from===n.from&&x.to===n.to&&x.kind===n.kind);
-                    if(r){r.hits=[];r.misses=1;r.seen=this.now();changed=true;}
+            remember(scope, obs) {
+                if (!scope?.profile || !scope?.clipKey || !obs || (!obs.positive && !obs.negative)) return false;
+                let records = this.snapshot(scope.profile), changed = false;
+                if (obs.negative) {
+                    const n = obs.negative, r = records.find(x => x.from === n.from && x.to === n.to && x.kind === n.kind);
+                    if (r) { r.hits = []; r.misses = 1; r.seen = this.now(); changed = true; }
                 }
-                if(obs.positive){
-                    const p=obs.positive;
-                    if(close(p.from,p.to)&&(['object','object-target'].includes(p.kind)||(['action','action-target'].includes(p.kind)&&actionKnown(p.to)))){
-                        let r=records.find(x=>x.from===p.from&&x.to===p.to&&x.kind===p.kind);
-                        if(!r){r={...p,hits:[],misses:0,seen:0};records.push(r);}
-                        if(!r.hits.includes(scope.clipKey)){
-                            r.hits.push(scope.clipKey);r.hits=r.hits.slice(-MAX_HITS);r.seen=this.now();changed=true;
+                if (obs.positive) {
+                    const p = obs.positive;
+                    if (close(p.from, p.to) && (['object', 'object-target'].includes(p.kind) || (['action', 'action-target'].includes(p.kind) && actionKnown(p.to)))) {
+                        let r = records.find(x => x.from === p.from && x.to === p.to && x.kind === p.kind);
+                        if (!r) { r = { ...p, hits: [], misses: 0, seen: 0 }; records.push(r); }
+                        if (!r.hits.includes(scope.clipKey)) {
+                            r.hits.push(scope.clipKey); r.hits = r.hits.slice(-MAX_HITS); r.seen = this.now(); changed = true;
                         }
                     }
                 }
-                if(!changed)return false;
-                try{this.write(STORAGE+scope.profile,normalize(records));return true;}catch{return false;}
+                if (!changed) return false;
+                try { this.write(STORAGE + scope.profile, normalize(records)); return true; } catch { return false; }
             }
         }
-        function hasVideo(context,w){return context.current?.has(w)||context.counts?.has(w);}
-        function actionVideo(context,w){return actionKnown(w)&&[...(context.actions||[])].some(a=>sameLemma(w,key(a))||key(a)===w||sameLemma(w,key(a).split(' ')[0]));}
-        function contentRole(spans,index,context,kind,actionPrefix){
-            if(kind==='action'||kind==='object')return kind;
-            if(spans.length===1&&context.slotKind)return context.slotKind;
-            const words=spans.map(t=>t.word), prefix=VoiceVocabulary.words(actionPrefix);
-            if(VoiceVocabulary.actionSlot([...prefix,...words],prefix.length+index))return 'action';
+        function hasVideo(context, w) { return context.current?.has(w) || context.counts?.has(w); }
+        function actionVideo(context, w) { return actionKnown(w) && [...(context.actions || [])].some(a => sameLemma(w, key(a)) || key(a) === w || sameLemma(w, key(a).split(' ')[0])); }
+        function contentRole(spans, index, context, kind, actionPrefix) {
+            if (kind === 'action' || kind === 'object') return kind;
+            if (spans.length === 1 && context.slotKind) return context.slotKind;
+            const words = spans.map(t => t.word), prefix = VoiceVocabulary.words(actionPrefix);
+            if (VoiceVocabulary.actionSlot([...prefix, ...words], prefix.length + index)) return 'action';
             // Explicit article or clearly neighboring action: known object
             // context, not a general correction of arbitrary conversational text.
-            if(index>0&&/^(?:a|an|the|some|this|that|his|her|its|their)$/.test(words[index-1]))return 'object';
-            if(index>0&&actionKnown(words[index-1]))return 'object';
+            if (index > 0 && /^(?:a|an|the|some|this|that|his|her|its|their)$/.test(words[index - 1])) return 'object';
+            if (index > 0 && actionKnown(words[index - 1])) return 'object';
             return null;
         }
-        function caseLike(raw,to){
-            if(raw.length>1&&raw.toUpperCase()===raw)return to.toUpperCase();
-            return /^[A-Z]/.test(raw)?to[0].toUpperCase()+to.slice(1):to;
+        function caseLike(raw, to) {
+            if (raw.length > 1 && raw.toUpperCase() === raw) return to.toUpperCase();
+            return /^[A-Z]/.test(raw) ? to[0].toUpperCase() + to.slice(1) : to;
         }
-        function correct(text,context,{actionPrefix='',kind=null}={}){
-            if(!context?.personal?.length||VoiceSpelling.isSpecial(text))return null;
-            const spans=tokens(text),edits=[];
+        function correct(text, context, { actionPrefix = '', kind = null } = {}) {
+            if (!context?.personal?.length || VoiceSpelling.isSpecial(text)) return null;
+            const spans = tokens(text), edits = [];
             // Never replace more than one token based solely on memory.
-            for(let i=0;i<spans.length;i++){
-                const w=spans[i].word;
-                if(!safe(w)||hasVideo(context,w))continue; // both real terms may be intentional
-                const role=contentRole(spans,i,context,kind,actionPrefix);
-                const records=context.personal.filter(r=>r.from===w&&safe(r.to)&&close(w,r.to)&&r.hits.length>r.misses);
-                const kinds=[...new Set(records.map(r=>r.kind))];
+            for (let i = 0; i < spans.length; i++) {
+                const w = spans[i].word;
+                if (!safe(w) || hasVideo(context, w)) continue; // both real terms may be intentional
+                const role = contentRole(spans, i, context, kind, actionPrefix);
+                const records = context.personal.filter(r => r.from === w && safe(r.to) && close(w, r.to) && r.hits.length > r.misses);
+                const kinds = [...new Set(records.map(r => r.kind))];
                 // A single spoken word without a selection can use a
                 // contextual object mapping, but never out-of-context trust.
-                const knownRole=role||(spans.length===1&&kinds.length===1&&kinds[0]==='object'?'object':null);
-                if(!knownRole||(knownRole==='action'&&actionVideo(context,w)))continue;
-                const candidates=records.filter(r=>r.kind===knownRole);
-                const video=candidates.filter(r=>(r.kind==='object'?(hasVideo(context,r.to)&&context.objectWords?.has(r.to)):actionVideo(context,r.to))&&
+                const knownRole = role || (spans.length === 1 && kinds.length === 1 && kinds[0] === 'object' ? 'object' : null);
+                if (!knownRole || (knownRole === 'action' && actionVideo(context, w))) continue;
+                const candidates = records.filter(r => r.kind === knownRole);
+                const video = candidates.filter(r => (r.kind === 'object' ? (hasVideo(context, r.to) && context.objectWords?.has(r.to)) : actionVideo(context, r.to)) &&
                     // Valid competing verbs need independent observations,
                     // since ordinary semantic edits may sound similar.
-                    (r.kind!=='action'||!actionKnown(w)||r.hits.length-r.misses>=MIN_REPEAT));
-                let selected=null;
-                if(video.length===1)selected=video[0];
-                else if(video.length===0&&role&&candidates.length===1){
-                    const r=candidates[0];
+                    (r.kind !== 'action' || !actionKnown(w) || r.hits.length - r.misses >= MIN_REPEAT));
+                let selected = null;
+                if (video.length === 1) selected = video[0];
+                else if (video.length === 0 && role && candidates.length === 1) {
+                    const r = candidates[0];
                     // Only a repeated, non-conflicted observation may be used
                     // without video evidence, and never override a real verb.
-                    const anyConflict=context.personal.some(x=>x.from===w&&x.kind===knownRole&&x.to!==r.to);
-                    if(!anyConflict&&r.hits.length-r.misses>=MIN_REPEAT&&
-                        (r.kind==='object'||(actionKnown(r.to)&&!actionKnown(w))))selected=r;
+                    const anyConflict = context.personal.some(x => x.from === w && x.kind === knownRole && x.to !== r.to);
+                    if (!anyConflict && r.hits.length - r.misses >= MIN_REPEAT &&
+                        (r.kind === 'object' || (actionKnown(r.to) && !actionKnown(w)))) selected = r;
                 }
-                if(selected)edits.push({span:spans[i],from:w,to:selected.to,kind:selected.kind});
+                if (selected) edits.push({ span: spans[i], from: w, to: selected.to, kind: selected.kind });
             }
-            if(edits.length!==1)return null;
-            const e=edits[0];
-            return {text:text.slice(0,e.span.start)+caseLike(e.span.raw,e.to)+text.slice(e.span.end),
-                source:'personal-history',edits:[{from:e.from,to:e.to,kind:e.kind}]};
+            if (edits.length !== 1) return null;
+            const e = edits[0];
+            return {
+                text: text.slice(0, e.span.start) + caseLike(e.span.raw, e.to) + text.slice(e.span.end),
+                source: 'personal-history', edits: [{ from: e.from, to: e.to, kind: e.kind }]
+            };
         }
         // Memory-only state for one verified voice mutation. Trusted
         // beforeinput+input chain, same field/clip and debounce. Mirrored
         // synthetic textarea events are ignored; no mapping panel or toasts.
         class Learner {
-            constructor(store,{now=Date.now,schedule=setTimeout,cancel=clearTimeout,valid=()=>true}={}){
-                this.store=store;this.now=now;this.schedule=schedule;this.cancel=cancel;this.valid=valid;
-                this.pending=null;this.timer=null;
+            constructor(store, { now = Date.now, schedule = setTimeout, cancel = clearTimeout, valid = () => true } = {}) {
+                this.store = store; this.now = now; this.schedule = schedule; this.cancel = cancel; this.valid = valid;
+                this.pending = null; this.timer = null;
             }
-            clear(){
-                if(this.timer!==null)this.cancel(this.timer);
-                this.timer=null;this.pending=null;
+            clear() {
+                if (this.timer !== null) this.cancel(this.timer);
+                this.timer = null; this.pending = null;
             }
-            arm(scope,before,after,source){
+            arm(scope, before, after, source) {
                 this.clear();
-                const range=changedRange(before,after);
-                if(!scope||!source||!range||!this.valid(scope))return false;
-                this.pending={scope,before,after,range,intent:source,last:after,at:this.now(),edge:null,field:null,manual:false};
+                const range = changedRange(before, after);
+                if (!scope || !source || !range || !this.valid(scope)) return false;
+                this.pending = { scope, before, after, range, intent: source, last: after, at: this.now(), edge: null, field: null, manual: false };
                 return true;
             }
-            armFailed(scope,caption,cmd){
+            armFailed(scope, caption, cmd) {
                 this.clear();
-                if(!scope||!cmd?.ok||!caption||!this.valid(scope))return false;
-                this.pending={scope,before:caption,after:caption,range:null,failed:cmd,last:caption,at:this.now(),edge:null,field:null,manual:false};
+                if (!scope || !cmd?.ok || !caption || !this.valid(scope)) return false;
+                this.pending = { scope, before: caption, after: caption, range: null, failed: cmd, last: caption, at: this.now(), edge: null, field: null, manual: false };
                 return true;
             }
-            before(scope,field,event){
-                const p=this.pending;
-                if(!p||!event?.isTrusted||event.isComposing)return false;
-                if(!sameScope(p.scope,scope)||!this.valid(scope)||this.now()-p.at>TTL){this.clear();return false;}
-                if(/^(?:historyUndo|historyRedo)$/.test(event.inputType||'')||String(field.value)!==p.last){this.clear();return false;}
-                p.edge={field,at:this.now()};return true;
+            before(scope, field, event) {
+                const p = this.pending;
+                if (!p || !event?.isTrusted || event.isComposing) return false;
+                if (!sameScope(p.scope, scope) || !this.valid(scope) || this.now() - p.at > TTL) { this.clear(); return false; }
+                if (/^(?:historyUndo|historyRedo)$/.test(event.inputType || '') || String(field.value) !== p.last) { this.clear(); return false; }
+                p.edge = { field, at: this.now() }; return true;
             }
-            input(scope,field,event){
-                const p=this.pending;
-                if(!p||!event?.isTrusted||event.isComposing)return false;
-                if(!sameScope(p.scope,scope)||!this.valid(scope)||!p.edge||p.edge.field!==field||this.now()-p.edge.at>5000||this.now()-p.at>TTL){
-                    this.clear();return false;
+            input(scope, field, event) {
+                const p = this.pending;
+                if (!p || !event?.isTrusted || event.isComposing) return false;
+                if (!sameScope(p.scope, scope) || !this.valid(scope) || !p.edge || p.edge.field !== field || this.now() - p.edge.at > 5000 || this.now() - p.at > TTL) {
+                    this.clear(); return false;
                 }
-                p.edge=null;p.field=field;p.last=String(field.value);p.manual=true;
-                if(this.timer!==null)this.cancel(this.timer);
-                this.timer=this.schedule(()=>{this.timer=null;this.flush(false);},IDLE);
+                p.edge = null; p.field = field; p.last = String(field.value); p.manual = true;
+                if (this.timer !== null) this.cancel(this.timer);
+                this.timer = this.schedule(() => { this.timer = null; this.flush(false); }, IDLE);
                 return true;
             }
-            flush(force=false){
-                const p=this.pending;
-                if(!p)return false;
-                if(!p.manual||!p.field||String(p.field.value)!==p.last||!this.valid(p.scope)||this.now()-p.at>TTL){
-                    if(force||p.manual||this.now()-p.at>TTL)this.clear();
+            flush(force = false) {
+                const p = this.pending;
+                if (!p) return false;
+                if (!p.manual || !p.field || String(p.field.value) !== p.last || !this.valid(p.scope) || this.now() - p.at > TTL) {
+                    if (force || p.manual || this.now() - p.at > TTL) this.clear();
                     return false;
                 }
                 let obs;
-                try{obs=p.failed?failedObservation(p,p.last):observation(p,p.last);}catch{this.clear();return false;}
-                if(!obs){if(force)this.clear();return false;}
-                this.clear();return this.store.remember(p.scope,obs);
+                try { obs = p.failed ? failedObservation(p, p.last) : observation(p, p.last); } catch { this.clear(); return false; }
+                if (!obs) { if (force) this.clear(); return false; }
+                this.clear(); return this.store.remember(p.scope, obs);
             }
         }
-        return Object.freeze({Store,Learner,intent,roleAt,selectionKind,observation,failedIntent,failedObservation,changedRange,correct,normalize,close});
+        return Object.freeze({ Store, Learner, intent, roleAt, selectionKind, observation, failedIntent, failedObservation, changedRange, correct, normalize, close });
     })();
 
 
@@ -5473,7 +5251,7 @@
                         matchedSugg = true;
                         cat = kindRaw.startsWith('action') ? 'actions'
                             : kindRaw.startsWith('object') ? 'objects'
-                            : (kindRaw === 'template' || kindRaw === 'text') ? 'templates' : null;
+                                : (kindRaw === 'template' || kindRaw === 'text') ? 'templates' : null;
                         idxNum = parsedNum;
                         edge = mSuggPos[4] ? (mSuggPos[4].toLowerCase() === 'end' ? 'end' : 'start') : (/^append\b/i.test(norm) ? 'end' : null);
                         destHand = mSuggPos[5] ? mSuggPos[5].toLowerCase() : null;
@@ -5522,46 +5300,50 @@
 
         // Apply the server's command using the current caption and DOM state.
         function route(rawTranscript, bridge, options = {}) {
-            if(!VOICE_DEBUG)return routeImpl(rawTranscript,bridge,options);
-            return VoiceTrace.scope(()=>{
+            if (!VOICE_DEBUG) return routeImpl(rawTranscript, bridge, options);
+            return VoiceTrace.scope(() => {
                 let before;
-                VoiceTrace.emit('ROUTE_START',()=>({input:rawTranscript,options,...(before=VoiceTrace.snapshot(bridge))}));
-                let handled,threw=false;
-                try {handled=routeImpl(rawTranscript,bridge,options);return handled;}
-                catch(error){threw=true;VoiceTrace.emit('ROUTE_EXCEPTION',()=>({name:error?.name,message:error?.message}));throw error;}
-                finally{VoiceTrace.emit('ROUTE_END',()=>{
-                    const after=VoiceTrace.snapshot(bridge);
-                    const sameField=before&&before.clip===after.clip&&before.fieldClip===after.fieldClip&&before.field===after.field;
-                    const captionChanged=sameField&&typeof before.caption==='string'&&typeof after.caption==='string'
-                        ?before.caption!==after.caption:null;
-                    return {handled,threw,status:bridge.lastStatus,captionChanged,modeChanged:before?before.mode!==after.mode:null,...after};
-                });}
-            },{route:true});
+                VoiceTrace.emit('ROUTE_START', () => ({ input: rawTranscript, options, ...(before = VoiceTrace.snapshot(bridge)) }));
+                let handled, threw = false;
+                try { handled = routeImpl(rawTranscript, bridge, options); return handled; }
+                catch (error) { threw = true; VoiceTrace.emit('ROUTE_EXCEPTION', () => ({ name: error?.name, message: error?.message })); throw error; }
+                finally {
+                    VoiceTrace.emit('ROUTE_END', () => {
+                        const after = VoiceTrace.snapshot(bridge);
+                        const sameField = before && before.clip === after.clip && before.fieldClip === after.fieldClip && before.field === after.field;
+                        const captionChanged = sameField && typeof before.caption === 'string' && typeof after.caption === 'string'
+                            ? before.caption !== after.caption : null;
+                        return { handled, threw, status: bridge.lastStatus, captionChanged, modeChanged: before ? before.mode !== after.mode : null, ...after };
+                    });
+                }
+            }, { route: true });
         }
         function routeImpl(rawTranscript, bridge, options = {}) {
             let trimmed = String(rawTranscript || '').trim();
             if (!trimmed) return false;
             if (bridge.mode === 'COMMAND' && /^reverse\b/i.test(trimmed))
-                return VoiceHandEdits.reverse(trimmed,bridge);
-            if(bridge.mode!=='AWAITING_ERROR'){
-                const copy=VoiceHandCopy.parse(trimmed);
-                if(copy){
-                    VoiceTrace.emit('ROUTE_PARSED',()=>({kind:'hand-copy',input:trimmed,parsed:copy}));
-                    return VoiceHandCopy.apply(bridge.getCaptionText(),copy,bridge);
+                return VoiceHandEdits.reverse(trimmed, bridge);
+            if (bridge.mode !== 'AWAITING_ERROR') {
+                const copy = VoiceHandCopy.parse(trimmed);
+                if (copy) {
+                    VoiceTrace.emit('ROUTE_PARSED', () => ({ kind: 'hand-copy', input: trimmed, parsed: copy }));
+                    return VoiceHandCopy.apply(bridge.getCaptionText(), copy, bridge);
                 }
             }
             if (bridge.mode !== 'AWAITING_ERROR' && VoiceSpelling.isSpecial(trimmed))
-                return VoiceSpelling.apply(trimmed,bridge,{requireEnd:Boolean(options.requireSpellEnd)});
+                return VoiceSpelling.apply(trimmed, bridge, { requireEnd: Boolean(options.requireSpellEnd) });
             if (bridge.mode !== 'AWAITING_ERROR') {
-                const typedEdit=VoiceHandEdits.parse(trimmed);
-                if(typedEdit){
-                    VoiceTrace.emit('ROUTE_PARSED',()=>({kind:'hand-edit',input:trimmed,parsed:typedEdit}));
-                    return VoiceHandEdits.apply(bridge.getCaptionText(),typedEdit,bridge,options);
+                const pickup = VoiceHandEdits.changePickup(trimmed, bridge, options);
+                if (pickup !== null) return pickup;
+                const typedEdit = VoiceHandEdits.parse(trimmed);
+                if (typedEdit) {
+                    VoiceTrace.emit('ROUTE_PARSED', () => ({ kind: 'hand-edit', input: trimmed, parsed: typedEdit }));
+                    return VoiceHandEdits.apply(bridge.getCaptionText(), typedEdit, bridge, options);
                 }
             }
             const norm = VoiceCaptionOps.normalizeCommand(trimmed);
             const lower = norm.toLowerCase();
-            VoiceTrace.emit('ROUTE_PARSED',()=>({input:rawTranscript,recovered:trimmed,normalized:norm,mode:bridge.mode}));
+            VoiceTrace.emit('ROUTE_PARSED', () => ({ input: rawTranscript, recovered: trimmed, normalized: norm, mode: bridge.mode }));
 
             // A. Global voice lifecycle, help & mode controls (always active)
             if (new RegExp(`^${STRAY_LEAD}(?:stop\\s+listening|mic\\s+off|voice\\s+off)$`).test(lower)) {
@@ -5583,9 +5365,8 @@
                 bridge.status('Closed Voice Commands');
                 return true;
             }
-            if (new RegExp(`^${STRAY_LEAD}(?:start|open|show|replay|run)\\s+tutorial$`).test(lower)) {
-                tutorialManager.open(bridge.annotator, { startAt: 0 });
-                bridge.status('Opened Interactive Tutorial');
+            if (practice?.matchesCommand(lower)) {
+                practice.launch();
                 return true;
             }
 
@@ -5686,7 +5467,7 @@
                             get mode() { return bridge.mode; },
                             set mode(v) { bridge.mode = v; },
                             annotator: bridge.annotator,
-                            setMode: () => {},
+                            setMode: () => { },
                             stop: () => bridge.stop(),
                             status: msg => { lastMsg = msg; },
                             getCaptionText: () => working.slice(hSpan.start, hSpan.end),
@@ -5702,7 +5483,7 @@
                                 }
                                 return true;
                             },
-                            dictateText: () => {},
+                            dictateText: () => { },
                             undo: () => false
                         };
                         handleInlineEdit(scopedCmd, sliceBridge);
@@ -5931,7 +5712,7 @@
                 }
             }
 
-            if(VOICE_DEBUG)console.log('[LABOUR Voice][REJECTED COMMAND]',norm);
+            if (VOICE_DEBUG) console.log('[LABOUR Voice][REJECTED COMMAND]', norm);
             bridge.status(`Unrecognized command: "${norm}"`);
             return false;
         }
@@ -5945,7 +5726,7 @@
                 const value = GM_getValue(key, undefined);
                 if (value !== undefined && value !== null) return String(value);
             }
-        } catch {}
+        } catch { }
         const local = storage(key);
         return local !== null ? local : fallback;
     }
@@ -5953,7 +5734,7 @@
     function localPrefSet(key, value) {
         try {
             if (typeof GM_setValue === 'function') GM_setValue(key, String(value));
-        } catch {}
+        } catch { }
         storage(key, String(value));
     }
 
@@ -5968,7 +5749,7 @@
                     timeout,
                     onload: resp => {
                         let parsed = null;
-                        try { parsed = JSON.parse(resp.responseText || 'null'); } catch {}
+                        try { parsed = JSON.parse(resp.responseText || 'null'); } catch { }
                         if (resp.status >= 200 && resp.status < 300) resolve(parsed);
                         else reject(new Error(parsed?.detail || `HTTP ${resp.status}`));
                     },
@@ -6129,7 +5910,7 @@
 
     async function openLocalPcmCapture({ onPacket, onLevel }) {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone capture unavailable');
-        let sink = { onPacket: onPacket || (() => {}), onLevel: onLevel || (() => {}) };
+        let sink = { onPacket: onPacket || (() => { }), onLevel: onLevel || (() => { }) };
         const media = await navigator.mediaDevices.getUserMedia({
             audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false }
         });
@@ -6145,9 +5926,11 @@
             VoiceTrace.emit('LOCAL_CAPTURE', () => {
                 const track = media.getAudioTracks()[0];
                 const settings = track?.getSettings?.() || {};
-                return { microphone: track?.label, audio_context_rate: ctx.sampleRate, output_sample_rate: 16000,
+                return {
+                    microphone: track?.label, audio_context_rate: ctx.sampleRate, output_sample_rate: 16000,
                     ...Object.fromEntries(['sampleRate', 'channelCount', 'echoCancellation',
-                        'noiseSuppression', 'autoGainControl'].map(key => [key, settings[key]])) };
+                        'noiseSuppression', 'autoGainControl'].map(key => [key, settings[key]]))
+                };
             });
             source = ctx.createMediaStreamSource(media);
             gain = ctx.createGain();
@@ -6204,20 +5987,20 @@
                 setSink(next) {
                     if (stopped) return;
                     sink = {
-                        onPacket: next?.onPacket || (() => {}),
-                        onLevel: next?.onLevel || (() => {})
+                        onPacket: next?.onPacket || (() => { }),
+                        onLevel: next?.onLevel || (() => { })
                     };
                 },
                 async stop() {
                     if (stopped) return;
                     stopped = true;
                     const prevLevel = sink.onLevel;
-                    sink = { onPacket: () => {}, onLevel: () => {} };
-                    try { await stopWorklet?.(); } catch {}
-                    try { source.disconnect(); node.disconnect(); gain.disconnect(); } catch {}
+                    sink = { onPacket: () => { }, onLevel: () => { } };
+                    try { await stopWorklet?.(); } catch { }
+                    try { source.disconnect(); node.disconnect(); gain.disconnect(); } catch { }
                     for (const track of media.getTracks()) track.stop();
                     if (ctx && ctx.state !== 'closed') {
-                        try { await ctx.close(); } catch {}
+                        try { await ctx.close(); } catch { }
                     }
                     prevLevel(0);
                 }
@@ -6225,15 +6008,15 @@
         } catch (error) {
             if (blobUrl) URL.revokeObjectURL(blobUrl);
             for (const track of media.getTracks()) track.stop();
-            if (ctx && ctx.state !== 'closed') { try { await ctx.close(); } catch {} }
+            if (ctx && ctx.state !== 'closed') { try { await ctx.close(); } catch { } }
             throw error;
         }
     }
 
     class VoiceVolumeGuard {
         constructor({ onLevel, onTooLoud } = {}) {
-            this.onLevel = onLevel || (() => {});
-            this.onTooLoud = onTooLoud || (() => {});
+            this.onLevel = onLevel || (() => { });
+            this.onTooLoud = onTooLoud || (() => { });
             this.maxDb = this._loadMaxDb();
             this.stream = null;
             this.externalOnly = false;
@@ -6296,7 +6079,7 @@
             if (!this.enabled || this.unavailable) return false;
             if (this.stream && this.analyser && this.ctx && this.ctx.state !== 'closed') {
                 if (this.ctx.state === 'suspended') {
-                    try { await this.ctx.resume(); } catch {}
+                    try { await this.ctx.resume(); } catch { }
                 }
                 return true;
             }
@@ -6471,9 +6254,9 @@
                 this.sampleTimer = null;
             }
             this.measuring = false;
-            try { this.sourceNode?.disconnect(); } catch {}
-            try { this.stream?.getTracks().forEach(t => t.stop()); } catch {}
-            try { this.ctx?.close(); } catch {}
+            try { this.sourceNode?.disconnect(); } catch { }
+            try { this.stream?.getTracks().forEach(t => t.stop()); } catch { }
+            try { this.ctx?.close(); } catch { }
             this.sourceNode = null;
             this.analyser = null;
             this.stream = null;
@@ -6572,7 +6355,7 @@
                     ? 'Restart VoiceProcessor to load the updated voice protocol.'
                     : typeof health.volume_gate_enabled !== 'boolean' || health.stt_core_hotwords !== true
                         ? 'Restart VoiceProcessor to load the volume guard and built-in vocabulary.'
-                    : health.auth_required ? 'This userscript requires the local username-only server configuration.' : '';
+                        : health.auth_required ? 'This userscript requires the local username-only server configuration.' : '';
             this.backendMode = this.backendError ? 'offline' : 'local';
             this.localEnrolled = this.backendMode === 'local' ? await localVoiceSpeakers() : [];
             this.renderUI();
@@ -6655,7 +6438,7 @@
                 this.localEnrollMsg = err.message || 'Enrollment failed';
                 throw err;
             } finally {
-                if (capture) { try { await capture.stop(); } catch {} }
+                if (capture) { try { await capture.stop(); } catch { } }
                 this.volumeGuard.stopMeasuring({ releaseNow: true });
                 this.localEnrolling = false;
                 this.renderUI();
@@ -6664,16 +6447,19 @@
         }
 
         _localWsMode() {
-            if (this.mode === 'DICTATE' || (this.listenType === 'ptt' && this.pttDirectInsert)) return 'dictation';
+            const mode = practice?.active ? practice.getSandboxMode() : this.mode;
+            if (mode === 'DICTATE' || (this.listenType === 'ptt' && this.pttDirectInsert)) return 'dictation';
             return 'command';
         }
 
         _syncLocalMode() {
             if (this.localWs?.readyState === WebSocket.OPEN && this.localReady) {
                 try {
-                    this.localWs.send(JSON.stringify({ type: 'mode', mode: this._localWsMode(),
+                    this.localWs.send(JSON.stringify({
+                        type: 'mode', mode: this._localWsMode(),
                         context_id: this.localContextId, endpointing: this.listenType === 'ptt' ? 'manual' : 'auto',
-                        vocabulary: this._localVocabulary() }));
+                        vocabulary: this._localVocabulary()
+                    }));
                 } catch (error) { this._failLocalStream(error.message || 'Local connection failed.'); }
             }
         }
@@ -6682,6 +6468,7 @@
             const stop = new Set('the a an and or to of in on into onto with from is are was were it its this that left right both hand hands'.split(' '));
             const words = (text, limit) => [...new Set((String(text || '').toLowerCase().match(/\b[a-z][a-z'-]{2,23}\b/g) || [])
                 .filter(word => !stop.has(word)))].slice(0, limit);
+            if (practice?.active) return { active: words(practice.getSandboxCaption(), 24), video: [], personal: [] };
             const a = this.annotator;
             const active = words(this.getCaptionText() || a?.captionVocabulary?.get(a.active) || '', 24);
             const video = words((a?.clips || []).filter(clip => !clip.error && clip.number !== a.active)
@@ -6704,7 +6491,7 @@
             this.warmRing = [];
             const warm = this.warmCapture;
             this.warmCapture = null;
-            if (warm) { try { await warm.stop(); } catch {} }
+            if (warm) { try { await warm.stop(); } catch { } }
         }
 
         async _closeLocalStream({ keepWarm = false } = {}) {
@@ -6725,15 +6512,15 @@
                 ws.onmessage = null;
                 try {
                     if (ws.readyState === WebSocket.CONNECTING) {
-                        ws.onopen = () => { try { ws.close(); } catch {} };
+                        ws.onopen = () => { try { ws.close(); } catch { } };
                     } else if (ws.readyState === WebSocket.OPEN) ws.close();
-                } catch {}
+                } catch { }
             }
             if (capture) {
                 if (keepWarm && !this.warmCapture) {
                     this.warmRing = [];
                     capture.setSink({
-                        onLevel: () => {},
+                        onLevel: () => { },
                         onPacket: pkt => {
                             this.warmRing.push(pkt);
                             if (this.warmRing.length > 10) this.warmRing.shift();
@@ -6742,7 +6529,7 @@
                     this.warmCapture = capture;
                     clearTimeout(this.warmIdleTimer);
                     this.warmIdleTimer = setTimeout(() => { void this._releaseWarmCapture(); }, 60000);
-                } else { try { await capture.stop(); } catch {} }
+                } else { try { await capture.stop(); } catch { } }
             }
             if (!keepWarm) await this._releaseWarmCapture();
         }
@@ -6760,7 +6547,7 @@
             }
             await this._closeLocalStream();
             if (!this.active || epoch !== this.localSessionEpoch) {
-                if (reusedWarm) { try { await reusedWarm.stop(); } catch {} }
+                if (reusedWarm) { try { await reusedWarm.stop(); } catch { } }
                 return false;
             }
             const wsMode = this._localWsMode();
@@ -6815,7 +6602,7 @@
                     ws.onopen = () => {
                         if (epoch !== this.localSessionEpoch || this.localWs !== ws) {
                             clearTimeout(timer);
-                            try { ws.close(); } catch {}
+                            try { ws.close(); } catch { }
                             reject(Object.assign(new Error('Local stream superseded'), { superseded: true }));
                             return;
                         }
@@ -6888,7 +6675,7 @@
                 this.lastStatus = this.listenType === 'ptt'
                     ? (directInsert ? 'Speak text to insert now…' : `Speak now (${filterNote})…`)
                     : `Local listening (${filterNote})`;
-                if (tutorialManager.active) tutorialManager.onMicStateChange();
+                if (practice?.active) practice.onMicStateChange();
                 this.renderUI();
                 if (this.listenType === 'ptt' && !this.pttHeld && this.pttFlushing && this.pttTailTimer === null) {
                     this._flushLocalPttNow();
@@ -6956,8 +6743,10 @@
                 return;
             }
             if (event.context_id !== this.localContextId) {
-                VoiceTrace.emit('LOCAL_DROPPED', () => ({ reason: 'stale context', event: event.type,
-                    context: event.context_id, current: this.localContextId }));
+                VoiceTrace.emit('LOCAL_DROPPED', () => ({
+                    reason: 'stale context', event: event.type,
+                    context: event.context_id, current: this.localContextId
+                }));
                 return;
             }
             if (event.type === 'speech_start') {
@@ -6984,7 +6773,7 @@
             }
             if (event.type === 'partial_transcript') {
                 if (event.text) {
-                    if (tutorialManager.active) tutorialManager.onVoiceInterim(event.text);
+                    if (practice?.active) practice.onVoiceInterim(event.text);
                     this.status('… ' + event.text, { toast: false });
                 }
                 return;
@@ -7025,20 +6814,26 @@
                 return;
             }
             if ((event.mode === 'dictation') !== (action === 'dictate')) return;
-            VoiceTrace.emit('LOCAL_RESULT', () => ({ transcript: event.transcript, command: text,
+            VoiceTrace.emit('LOCAL_RESULT', () => ({
+                transcript: event.transcript, command: text,
                 recognizer: event.recognizer, context_terms: event.context_terms,
                 speaker_id: event.speaker_id, similarity: event.similarity,
                 speaker_threshold: event.speaker_threshold, speaker_checks: event.speaker_checks,
                 audio_signal: event.audio_signal,
-                context_id: event.context_id, metrics: event.metrics }));
+                context_id: event.context_id, metrics: event.metrics
+            }));
             const wasLoud = this.volumeGuard.enabled && (this.autoUtteranceLoud || this.volumeGuard.tripped);
             const loudPeak = Math.round(Math.max(this.autoLoudPeakDb, this.volumeGuard.trippedPeakDb));
             const directInsert = this.listenType === 'ptt' && this.pttDirectInsert;
             this.autoUtteranceLoud = false;
             this.autoLoudPeakDb = -60;
-            if (tutorialManager.active) {
-                tutorialManager.onVoiceUtterance({ text, wasTooLoud: wasLoud, directInsert,
-                    peakDb: loudPeak, maxDb: this.volumeGuard.maxDb });
+            if (practice?.active) {
+                const previousMode = this._localWsMode();
+                practice.onVoiceUtterance({
+                    text, wasTooLoud: wasLoud, directInsert,
+                    peakDb: loudPeak, maxDb: this.volumeGuard.maxDb
+                });
+                if (this.listenType === 'continuous' && this._localWsMode() !== previousMode) this._syncLocalMode();
                 return;
             }
             if (wasLoud) {
@@ -7311,92 +7106,94 @@
         }
 
         learningProfile() {
-            if(!VOICE_PERSONAL_LEARNING)return null;
-            const account=platformAccount()||storedName();
-            return account?hashText('pronunciation|'+account.trim().toLowerCase()):null;
+            if (!VOICE_PERSONAL_LEARNING) return null;
+            const account = platformAccount() || storedName();
+            return account ? hashText('pronunciation|' + account.trim().toLowerCase()) : null;
         }
 
-        learningScope(a=this.annotator,clipNumber=a?.active) {
-            if(!a||a!==this.annotator||clipNumber==null||a.active!==clipNumber||!a.mediaIsCurrent()||a.submittingBatch||tutorialManager.active)return null;
-            const clip=a.current();
-            if(!clip||clip.error||!clip.editable)return null;
-            const profile=this.learningProfile();
-            if(!profile)return null;
+        learningScope(a = this.annotator, clipNumber = a?.active) {
+            if (!a || a !== this.annotator || clipNumber == null || a.active !== clipNumber || !a.mediaIsCurrent() || a.submittingBatch || practice?.active) return null;
+            const clip = a.current();
+            if (!clip || clip.error || !clip.editable) return null;
+            const profile = this.learningProfile();
+            if (!profile) return null;
             // No task identifiers, username or source URL stored. Clip hash
             // separates independent evidence without retaining the media data.
-            const assigned=mediaSource(a.video);
-            if(!assigned||!a.source||mediaKey(assigned)!==mediaKey(a.source))return null;
-            const clipKey=hashText(profile+'|'+a.identity+'|'+mediaKey(assigned)+'|'+clipNumber);
-            return {owner:a,profile,clipKey,clipNumber};
+            const assigned = mediaSource(a.video);
+            if (!assigned || !a.source || mediaKey(assigned) !== mediaKey(a.source)) return null;
+            const clipKey = hashText(profile + '|' + a.identity + '|' + mediaKey(assigned) + '|' + clipNumber);
+            return { owner: a, profile, clipKey, clipNumber };
         }
 
         isLearningScopeCurrent(scope) {
-            const now=this.learningScope(scope?.owner,scope?.clipNumber);
-            return !!now&&now.profile===scope.profile&&now.clipKey===scope.clipKey;
+            const now = this.learningScope(scope?.owner, scope?.clipNumber);
+            return !!now && now.profile === scope.profile && now.clipKey === scope.clipKey;
         }
 
-        runVoiceMutation(primary,picked,direct,fn) {
+        runVoiceMutation(primary, picked, direct, fn) {
             this.personalLearner?.flush(true);
             this.personalLearner?.clear();
-            const epoch=++this.voiceLearningEpoch;
-            const source=VoicePersonalMemory.intent(primary,picked,this.mode,direct);
-            const scope=this.learningScope();
-            this.voiceLearningIntent=scope&&source?{scope,source,epoch}:null;
-            this.voiceLearningAttempt=scope&&!direct&&this.mode!=='AWAITING_ERROR'?{scope,primary,epoch}:null;
-            try{
-                return VoiceTrace.scope(()=>{
+            const epoch = ++this.voiceLearningEpoch;
+            const source = VoicePersonalMemory.intent(primary, picked, this.mode, direct);
+            const scope = this.learningScope();
+            this.voiceLearningIntent = scope && source ? { scope, source, epoch } : null;
+            this.voiceLearningAttempt = scope && !direct && this.mode !== 'AWAITING_ERROR' ? { scope, primary, epoch } : null;
+            try {
+                return VoiceTrace.scope(() => {
                     let before;
-                    VoiceTrace.emit('PROCESS_START',()=>({...(before=VoiceTrace.snapshot(this)),primary,chosen:picked,direct}));
-                    let outcome='returned';
-                    try{return fn();}
-                    catch(error){outcome='exception';VoiceTrace.emit('PROCESS_EXCEPTION',()=>({name:error?.name,message:error?.message}));throw error;}
-                    finally{VoiceTrace.emit('PROCESS_END',()=>{
-                        const after=VoiceTrace.snapshot(this);
-                        const sameField=before&&before.clip===after.clip&&before.fieldClip===after.fieldClip&&before.field===after.field;
-                        const captionChanged=sameField&&typeof before.caption==='string'&&typeof after.caption==='string'
-                            ?before.caption!==after.caption:null;
-                        return {...after,outcome,status:this.lastStatus,captionChanged,modeChanged:before?before.mode!==after.mode:null};
-                    });}
+                    VoiceTrace.emit('PROCESS_START', () => ({ ...(before = VoiceTrace.snapshot(this)), primary, chosen: picked, direct }));
+                    let outcome = 'returned';
+                    try { return fn(); }
+                    catch (error) { outcome = 'exception'; VoiceTrace.emit('PROCESS_EXCEPTION', () => ({ name: error?.name, message: error?.message })); throw error; }
+                    finally {
+                        VoiceTrace.emit('PROCESS_END', () => {
+                            const after = VoiceTrace.snapshot(this);
+                            const sameField = before && before.clip === after.clip && before.fieldClip === after.fieldClip && before.field === after.field;
+                            const captionChanged = sameField && typeof before.caption === 'string' && typeof after.caption === 'string'
+                                ? before.caption !== after.caption : null;
+                            return { ...after, outcome, status: this.lastStatus, captionChanged, modeChanged: before ? before.mode !== after.mode : null };
+                        });
+                    }
                 });
-            }finally{this.voiceLearningIntent=null;this.voiceLearningAttempt=null;}
+            } finally { this.voiceLearningIntent = null; this.voiceLearningAttempt = null; }
         }
 
-        captureFailedHandEdit(caption,cmd) {
-            const attempt=this.voiceLearningAttempt;
-            if(!attempt||attempt.epoch!==this.voiceLearningEpoch||!this.isLearningScopeCurrent(attempt.scope)||
-                this.getCaptionText()!==caption||this.personalLearner?.pending)return;
-            const failed=VoicePersonalMemory.failedIntent(attempt.primary,cmd);
-            if(failed)this.personalLearner?.armFailed(attempt.scope,caption,failed);
+        captureFailedHandEdit(caption, cmd) {
+            const attempt = this.voiceLearningAttempt;
+            if (!attempt || attempt.epoch !== this.voiceLearningEpoch || !this.isLearningScopeCurrent(attempt.scope) ||
+                this.getCaptionText() !== caption || this.personalLearner?.pending) return;
+            const failed = VoicePersonalMemory.failedIntent(attempt.primary, cmd);
+            if (failed) this.personalLearner?.armFailed(attempt.scope, caption, failed);
         }
 
-        captureVoiceMutation(field,clipNumber,before,after,source) {
-            if(!source||source.epoch!==this.voiceLearningEpoch||before===after||!field||String(field.value)!==after||
-                clipNumber!==source.scope.clipNumber||!this.isLearningScopeCurrent(source.scope))return;
-            this.personalLearner?.arm(source.scope,before,after,source.source);
+        captureVoiceMutation(field, clipNumber, before, after, source) {
+            if (!source || source.epoch !== this.voiceLearningEpoch || before === after || !field || String(field.value) !== after ||
+                clipNumber !== source.scope.clipNumber || !this.isLearningScopeCurrent(source.scope)) return;
+            this.personalLearner?.arm(source.scope, before, after, source.source);
         }
 
-        manualLearningEvent(a,field,event,phase) {
-            if(!VOICE_PERSONAL_LEARNING||this.annotator!==a||!event?.isTrusted||event.isComposing)return;
-            let number=null;
-            if(field===a.overlayInput&&a.editor)number=a.editor.number;
-            else if(field.matches?.('textarea')&&field.closest?.(CARD)&&a.root.contains(field))number=clipNumber(field.closest(CARD));
-            if(number==null)return;
-            const scope=this.learningScope(a,number);
-            if(!scope)return;
-            if(phase==='before')this.personalLearner?.before(scope,field,event);
-            else if(phase==='input')this.personalLearner?.input(scope,field,event);
-            else if(phase==='blur'&&this.personalLearner?.pending?.field===field)this.personalLearner.flush(true);
+        manualLearningEvent(a, field, event, phase) {
+            if (!VOICE_PERSONAL_LEARNING || this.annotator !== a || !event?.isTrusted || event.isComposing) return;
+            let number = null;
+            if (field === a.overlayInput && a.editor) number = a.editor.number;
+            else if (field.matches?.('textarea') && field.closest?.(CARD) && a.root.contains(field)) number = clipNumber(field.closest(CARD));
+            if (number == null) return;
+            const scope = this.learningScope(a, number);
+            if (!scope) return;
+            if (phase === 'before') this.personalLearner?.before(scope, field, event);
+            else if (phase === 'input') this.personalLearner?.input(scope, field, event);
+            else if (phase === 'blur' && this.personalLearner?.pending?.field === field) this.personalLearner.flush(true);
         }
 
         reportVoiceCorrection(picked) {
-            if(!picked?.edits?.length||picked.source==='personal-history'||picked.source==='command-recovery')return;
-            const info=picked.edits.map(e=>e.from+' → '+e.to).join(', ');
-            this.annotator?.message('Voice vocabulary: '+info+' · Undo if incorrect');
+            if (!picked?.edits?.length || picked.source === 'personal-history' || picked.source === 'command-recovery') return;
+            const info = picked.edits.map(e => e.from + ' → ' + e.to).join(', ');
+            this.annotator?.message('Voice vocabulary: ' + info + ' · Undo if incorrect');
         }
 
         status(message, { toast = true } = {}) {
             this.lastStatus = String(message || '');
-            if(VoiceTrace.id()!==null||toast)VoiceTrace.emit('STATUS',()=>({...VoiceTrace.state(this),message:this.lastStatus,toast}));
+            if (VoiceTrace.id() !== null || toast) VoiceTrace.emit('STATUS', () => ({ ...VoiceTrace.state(this), message: this.lastStatus, toast }));
             this.renderUI();
             if (toast && this.lastStatus) this.annotator?.message(this.lastStatus);
         }
@@ -7462,7 +7259,7 @@
         }
 
         _updateMeterUI(db, maxDb, tripped) {
-            if (tutorialManager.active) tutorialManager.onMeterLevel(db, maxDb, tripped);
+            if (practice?.active) practice.onMeterLevel(db, maxDb, tripped);
             const ui = this.annotator?.ui;
             if (!ui) return;
             const fill = ui.querySelector('.la-voice-meter-fill');
@@ -7542,7 +7339,7 @@
             const pttKey = bindingKey(SHORTCUTS.find(s => s.context === 'workspace' && s.action === 'voice-ptt'));
             const modeLabel = (this.listenType === 'ptt' && this.pttDirectInsert) ? 'Insert'
                 : this.mode === 'DICTATE' ? 'Dictate'
-                : this.mode === 'AWAITING_ERROR' ? 'Error?' : 'Command';
+                    : this.mode === 'AWAITING_ERROR' ? 'Error?' : 'Command';
             setText(hud.querySelector('.la-voice-mode'), modeLabel);
             const localPill = hud.querySelector('[data-voice-local]');
             if (localPill) {
@@ -7595,19 +7392,21 @@
             const active = target?.field?.value ?? a.captionVocabulary?.get(a.active) ?? '';
             const activeNumber = target?.clipNumber ?? a.active;
             const captions = (a.clips || []).filter(c => !c.error && c.number !== activeNumber)
-                .map(c=>a.captionVocabulary?.get(c.number)||'');
-            const context=VoiceVocabulary.build(captions, active);
-            const scope=this.learningScope?.(a,activeNumber);
-            if(scope){
+                .map(c => a.captionVocabulary?.get(c.number) || '');
+            const context = VoiceVocabulary.build(captions, active);
+            const scope = this.learningScope?.(a, activeNumber);
+            if (scope) {
                 // Make a completed manual correction available to the very
                 // next utterance, even before the idle debounce expires.
                 this.personalLearner?.flush(false);
-                context.personal=this.personalStore?.snapshot(scope.profile)||[];
-                if(target?.field)context.slotKind=VoicePersonalMemory.selectionKind(active,target.field);
+                context.personal = this.personalStore?.snapshot(scope.profile) || [];
+                if (target?.field) context.slotKind = VoicePersonalMemory.selectionKind(active, target.field);
             }
-            VoiceTrace.emit('CONTEXT',()=>({...VoiceTrace.state(this),activeCaption:active,activeClip:activeNumber,
-                otherCaptionCount:captions.length,currentTerms:context.current?.size,objects:context.objects?.size,
-                actions:context.actions?.size,personalEntries:context.personal?.length??0,slotKind:context.slotKind}));
+            VoiceTrace.emit('CONTEXT', () => ({
+                ...VoiceTrace.state(this), activeCaption: active, activeClip: activeNumber,
+                otherCaptionCount: captions.length, currentTerms: context.current?.size, objects: context.objects?.size,
+                actions: context.actions?.size, personalEntries: context.personal?.length ?? 0, slotKind: context.slotKind
+            }));
             return context;
         }
 
@@ -7672,7 +7471,7 @@
             try {
                 field.focus({ preventScroll: true });
                 field.setSelectionRange(s, e);
-            } catch {}
+            } catch { }
             return true;
         }
 
@@ -7690,10 +7489,12 @@
 
         applyCaptionText(nextText, { recordUndo = true, caret = null, targetOverride = null, learnIntent = this.voiceLearningIntent } = {}) {
             const a = this.annotator;
-            VoiceTrace.emit('CAPTION_REQUEST',()=>({...VoiceTrace.state(this),requested:nextText,caret,recordUndo,
-                targetClip:targetOverride?.clipNumber,field:targetOverride?.isScene?'scene':targetOverride?.directFocused?'focused':'active'}));
+            VoiceTrace.emit('CAPTION_REQUEST', () => ({
+                ...VoiceTrace.state(this), requested: nextText, caret, recordUndo,
+                targetClip: targetOverride?.clipNumber, field: targetOverride?.isScene ? 'scene' : targetOverride?.directFocused ? 'focused' : 'active'
+            }));
             if (!a || !a.mediaIsCurrent()) {
-                VoiceTrace.emit('CAPTION_BLOCKED',()=>({...VoiceTrace.state(this),reason:'media not current or no annotator'}));
+                VoiceTrace.emit('CAPTION_BLOCKED', () => ({ ...VoiceTrace.state(this), reason: 'media not current or no annotator' }));
                 console.warn('[LABOUR Voice][APPLY FAILED] mediaIsCurrent=false');
                 return false;
             }
@@ -7703,13 +7504,15 @@
                 const { field, isScene, clipNumber: targetClipNum } = targetOverride;
                 const pos = caret === null ? nextText.length : Math.max(0, Math.min(nextText.length, caret));
                 if (isScene) {
-                    const beforeScene=VOICE_DEBUG?field.value:undefined;
+                    const beforeScene = VOICE_DEBUG ? field.value : undefined;
                     field.value = nextText;
-                    try { field.setSelectionRange(pos, pos); } catch {}
+                    try { field.setSelectionRange(pos, pos); } catch { }
                     field.dispatchEvent(new Event('input', { bubbles: true }));
                     field.dispatchEvent(new Event('change', { bubbles: true }));
-                    VoiceTrace.emit('CAPTION_READBACK',()=>({field:'scene',before:beforeScene,requested:nextText,after:field.value,
-                        changed:beforeScene!==field.value,matchesRequest:field.value===nextText}));
+                    VoiceTrace.emit('CAPTION_READBACK', () => ({
+                        field: 'scene', before: beforeScene, requested: nextText, after: field.value,
+                        changed: beforeScene !== field.value, matchesRequest: field.value === nextText
+                    }));
                     return true;
                 }
                 const prev = field.value;
@@ -7722,7 +7525,7 @@
                 this.voiceSelection = { clipNumber: targetClipNum ?? a.active, start: pos, end: pos };
                 coverageState(a, readClips(a.root));
                 nativeSetValue.call(field, nextText);
-                try { field.setSelectionRange(pos, pos); } catch {}
+                try { field.setSelectionRange(pos, pos); } catch { }
                 field.dispatchEvent(new Event('input', { bubbles: true }));
                 field.dispatchEvent(new Event('change', { bubbles: true }));
                 if (targetClipNum != null) {
@@ -7731,9 +7534,11 @@
                 }
                 a.queueTypingVocabulary();
                 a.renderCaption();
-                if(recordUndo)this.captureVoiceMutation(field,targetClipNum,prev,nextText,learnIntent);
-                VoiceTrace.emit('CAPTION_READBACK',()=>({field:'focused',clip:targetClipNum,before:prev,requested:nextText,
-                    after:field.value,changed:prev!==field.value,matchesRequest:field.value===nextText,connected:field.isConnected}));
+                if (recordUndo) this.captureVoiceMutation(field, targetClipNum, prev, nextText, learnIntent);
+                VoiceTrace.emit('CAPTION_READBACK', () => ({
+                    field: 'focused', clip: targetClipNum, before: prev, requested: nextText,
+                    after: field.value, changed: prev !== field.value, matchesRequest: field.value === nextText, connected: field.isConnected
+                }));
                 return true;
             }
 
@@ -7747,13 +7552,13 @@
                 }
             }
             if (!clip) {
-                VoiceTrace.emit('CAPTION_BLOCKED',()=>({...VoiceTrace.state(this),reason:'no active clip'}));
+                VoiceTrace.emit('CAPTION_BLOCKED', () => ({ ...VoiceTrace.state(this), reason: 'no active clip' }));
                 console.warn('[LABOUR Voice][APPLY FAILED] no active clip');
                 this.status('No active clip selected.');
                 return false;
             }
             if (!clip.editable && !a.canUnlockForEdit(clip)) {
-                VoiceTrace.emit('CAPTION_BLOCKED',()=>({reason:'clip locked or not editable',clip:clip.number,approved:clip.approved,error:clip.error,locked:clip.locked}));
+                VoiceTrace.emit('CAPTION_BLOCKED', () => ({ reason: 'clip locked or not editable', clip: clip.number, approved: clip.approved, error: clip.error, locked: clip.locked }));
                 console.warn('[LABOUR Voice][APPLY FAILED] clip locked/not editable', { clip: clip.number, approved: clip.approved, error: clip.error, locked: clip.locked });
                 this.status('Current clip is locked or not editable (say "cancel confirm" first).');
                 return false;
@@ -7761,9 +7566,9 @@
 
             const target = this._activeCaptionField();
             if (!target || target.field.disabled || target.field.readOnly) {
-                VoiceTrace.emit('CAPTION_DEFERRED',()=>({...VoiceTrace.state(this),reason:'field unavailable or read-only; opening editor'}));
-                const traceId=VoiceTrace.id();
-                a.editCaption(() => VoiceTrace.scope(()=>this.applyCaptionText(nextText, { recordUndo, caret, learnIntent }),{id:traceId}));
+                VoiceTrace.emit('CAPTION_DEFERRED', () => ({ ...VoiceTrace.state(this), reason: 'field unavailable or read-only; opening editor' }));
+                const traceId = VoiceTrace.id();
+                a.editCaption(() => VoiceTrace.scope(() => this.applyCaptionText(nextText, { recordUndo, caret, learnIntent }), { id: traceId }));
                 return true;
             }
 
@@ -7773,8 +7578,8 @@
             this.voiceSelection = { clipNumber: clip.number, start: pos, end: pos };
 
             if (prev === nextText) {
-                VoiceTrace.emit('CAPTION_NO_CHANGE',()=>({clip:clip.number,field:overlay?'overlay':'native',caption:prev,caret:pos}));
-                try { field.setSelectionRange(pos, pos); } catch {}
+                VoiceTrace.emit('CAPTION_NO_CHANGE', () => ({ clip: clip.number, field: overlay ? 'overlay' : 'native', caption: prev, caret: pos }));
+                try { field.setSelectionRange(pos, pos); } catch { }
                 if (overlay) a.typingCaret = [pos, pos];
                 return true;
             }
@@ -7788,7 +7593,7 @@
 
             coverageState(a, readClips(a.root));
             nativeSetValue.call(field, nextText);
-            try { field.setSelectionRange(pos, pos); } catch {}
+            try { field.setSelectionRange(pos, pos); } catch { }
             if (overlay) a.typingCaret = [pos, pos];
 
             field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -7799,16 +7604,18 @@
                 a.checked.delete(a.active);
                 a.renderCaption();
             }
-            if(recordUndo)this.captureVoiceMutation(field,clip.number,prev,nextText,learnIntent);
-            VoiceTrace.emit('CAPTION_READBACK',()=>({field:overlay?'overlay':'native',clip:clip.number,before:prev,
-                requested:nextText,after:field.value,changed:prev!==field.value,matchesRequest:field.value===nextText,connected:field.isConnected}));
+            if (recordUndo) this.captureVoiceMutation(field, clip.number, prev, nextText, learnIntent);
+            VoiceTrace.emit('CAPTION_READBACK', () => ({
+                field: overlay ? 'overlay' : 'native', clip: clip.number, before: prev,
+                requested: nextText, after: field.value, changed: prev !== field.value, matchesRequest: field.value === nextText, connected: field.isConnected
+            }));
             return true;
         }
 
-        dictateText(spoken,{learnIntent=this.voiceLearningIntent}={}) {
+        dictateText(spoken, { learnIntent = this.voiceLearningIntent } = {}) {
             const a = this.annotator;
             if (!a || !a.mediaIsCurrent()) {
-                VoiceTrace.emit('DICTATE_BLOCKED',()=>({...VoiceTrace.state(this),spoken,reason:'media not current or no annotator'}));
+                VoiceTrace.emit('DICTATE_BLOCKED', () => ({ ...VoiceTrace.state(this), spoken, reason: 'media not current or no annotator' }));
                 console.warn('[LABOUR Voice][DICTATE FAILED] mediaIsCurrent=false');
                 return false;
             }
@@ -7825,14 +7632,14 @@
                     }
                 }
                 if (!clip || (!clip.editable && !a.canUnlockForEdit(clip))) {
-                    VoiceTrace.emit('DICTATE_BLOCKED',()=>({...VoiceTrace.state(this),spoken,reason:'clip locked or unavailable'}));
+                    VoiceTrace.emit('DICTATE_BLOCKED', () => ({ ...VoiceTrace.state(this), spoken, reason: 'clip locked or unavailable' }));
                     console.warn('[LABOUR Voice][DICTATE FAILED] clip locked or unavailable');
                     this.status('Current clip is locked or not editable (say "cancel confirm" first).');
                     return false;
                 }
-                VoiceTrace.emit('DICTATE_DEFERRED',()=>({...VoiceTrace.state(this),spoken,reason:'editor not available'}));
-                const traceId=VoiceTrace.id();
-                a.editCaption(() => VoiceTrace.scope(()=>this.dictateText(spoken,{learnIntent}),{id:traceId}));
+                VoiceTrace.emit('DICTATE_DEFERRED', () => ({ ...VoiceTrace.state(this), spoken, reason: 'editor not available' }));
+                const traceId = VoiceTrace.id();
+                a.editCaption(() => VoiceTrace.scope(() => this.dictateText(spoken, { learnIntent }), { id: traceId }));
                 this.pttDidDictate = true;
                 return true;
             }
@@ -7840,8 +7647,10 @@
             const baseText = target.field.value;
             const sel = this.getSelection({ allowFocusedAny: true });
             const result = VoiceCaptionOps.applyDictatedText(baseText, sel, spoken);
-            VoiceTrace.emit('DICTATE_PLAN',()=>({...VoiceTrace.state(this),spoken,selection:sel,before:baseText,
-                proposed:result.text,caret:result.caret,field:target.isScene?'scene':target.overlay?'overlay':'native'}));
+            VoiceTrace.emit('DICTATE_PLAN', () => ({
+                ...VoiceTrace.state(this), spoken, selection: sel, before: baseText,
+                proposed: result.text, caret: result.caret, field: target.isScene ? 'scene' : target.overlay ? 'overlay' : 'native'
+            }));
             if (this.applyCaptionText(result.text, { caret: result.caret, targetOverride: target.directFocused ? target : null, learnIntent })) {
                 this.pttDidDictate = true;
                 this.status(`Dictated: "${spoken}"`, { toast: false });
@@ -8030,1268 +7839,41 @@
 
     }
 
-    VoiceTrace.emit('READY',()=>({diagnostics:'server results, routes, caption readback',localConsole:true}));
+    VoiceTrace.emit('READY', () => ({ diagnostics: 'server results, routes, caption readback', localConsole: true }));
     const voiceController = new VoiceController();
-    // =========================================================================
-    // INTERACTIVE GAME TUTORIAL MODE (v1.0 · Labour Voice annotation script)
-    //   - 14 Complete Visual Quests with dedicated ⭐ MAIN EDITING core levels:
-    //       L6: Selecting Hand, Adding, Removing & Swapping Left/Right Hand
-    //       L7: Full vs. Partial Update of Left / Right Hand (hand-scoped edits!)
-    //       L8: Going to a Specific Position (hand start/end, before/after word, insert)
-    //   - Runs automatically once per PC when completedRev < TUTORIAL_REVISION
-    //   - Stays OFF after completion until TUTORIAL_REVISION is bumped in a new
-    //     version (or the annotator clicks "🎮 Tutorial" / says "start tutorial")
-    // =========================================================================
-    const TUTORIAL_LEVELS = [
-        {
-            id: 'workspace-keys',
-            icon: '⌨️',
-            xp: 100,
-            title: 'Level 1 · Fast Keyboard & Fullscreen Basics',
-            desc: 'Welcome to Labour Voice annotation script! Master the overlay hotkeys first so your hands stay on the keyboard instead of hunting for buttons.',
-            spotlight: '[data-action="fullscreen"]',
-            spotlightLabel: 'Fullscreen (F) & Overlay Toolbar',
-            visualMode: 'player',
-            cards: [
-                { cmd: 'F  /  Space  /  /', desc: 'Fullscreen · Play/Pause · Replay current clip', try: { kind: 'key', value: 'Space' } },
-                { cmd: '← / →  &  O', desc: 'Previous/Next clip · Toggle Loop playback', try: { kind: 'key', value: 'ArrowRight' } },
-                { cmd: '- / =  &  , / .', desc: 'Slower/Faster speed · Step back/forward 0.15s', try: { kind: 'key', value: '=' } },
-                { cmd: 'E  /  Enter  /  X', desc: 'Edit caption · Check & next · Swap left/right hands', try: { kind: 'key', value: 'E' } },
-                { cmd: 'C / T / J / K / G / ?', desc: 'Captions · Scale · Suggestions · Descriptions · Marked · Shortcuts', try: { kind: 'key', value: 'J' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a metal bowl on the wooden table.',
-            questTitle: 'Mission: Try any 2 workspace shortcuts (press Space / E / → on your keyboard, or click ▶ Try on the cards above)',
-            steps: [
-                { id: 'k1', label: 'Trigger 1st workspace shortcut' },
-                { id: 'k2', label: 'Trigger a 2nd workspace shortcut' }
-            ],
-            allowMic: false
-        },
-        {
-            id: 'ptt-vs-auto',
-            icon: '🎙',
-            xp: 100,
-            title: 'Level 2 · Push-to-Talk (`) vs. Hands-Free Auto (V)',
-            desc: 'Two voice modes: hold backtick (`) for instant precision commands, or toggle Auto (V) to stay hands-free across clips AND new videos after Submit.',
-            spotlight: '[data-action="voice-ptt"]',
-            spotlightLabel: 'Hold ` (PTT) or V (Auto)',
-            visualMode: 'player',
-            cards: [
-                { cmd: 'Hold ` (Cmd) · Hold PageDown (Insert)', desc: 'Hold ` for voice commands · Hold PageDown (or 🎙 Insert) to dictate directly at cursor/selection!', try: { kind: 'voice', value: 'Next clip' } },
-                { cmd: 'V  or  Auto button', desc: 'Always-on hands-free mode · stitches pauses & stays ON across new videos', try: { kind: 'voice', value: 'Replay' } },
-                { cmd: 'command mode / cancel', desc: 'Immediately returns from Dictate or Error mode back to Command mode', try: { kind: 'voice', value: 'Cancel' } },
-                { cmd: 'stop listening / mic off', desc: 'Turns off continuous Auto listening cleanly by voice', try: { kind: 'voice', value: 'Stop listening' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a brown cup on the table.',
-            questTitle: 'Mission: Hold ` (or click 🎙 Hold to Speak) and say "Next clip", then try "Stop listening" or "Cancel"',
-            steps: [
-                { id: 'v-nav', label: 'Run "Next clip" or "Replay" by voice or ▶ Try' },
-                { id: 'v-ctrl', label: 'Test a voice control: "Cancel" or "Stop listening"' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'db-guard',
-            icon: '🔇',
-            xp: 100,
-            title: 'Level 3 · Office Quiet-Voice Decibel Guard',
-            desc: 'To keep the office quiet for everyone, the script measures your mic volume live and blocks loud utterances before they run.',
-            spotlight: '[data-action="voice"]',
-            spotlightLabel: 'Live dB Guard protects office quiet',
-            showMeter: true,
-            cards: [
-                { cmd: '🟢 Green / Amber Zone', desc: 'Soft, close-to-mic voice — commands execute smoothly', try: { kind: 'soft', value: 'Confirm' } },
-                { cmd: '🔴 Red Zone (> Max dB)', desc: 'Too loud! Command is blocked and discarded until you speak softer', try: { kind: 'loud', value: 'Confirm' } },
-                { cmd: 'dB Badge on Voice HUD', desc: 'Click to cycle Whisper (-26), Quiet (-22), Low (-18), Moderate (-15), Normal (-12), Off', try: { kind: 'soft', value: 'Next clip' } },
-                { cmd: 'Best Technique', desc: 'Position headset mic close to your chin & speak at a calm library level', try: { kind: 'soft', value: 'Replay' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a ceramic mug.',
-            questTitle: 'Mission: See how loud speech gets blocked, then speak "Confirm" softly in the green zone',
-            steps: [
-                { id: 'saw-loud', label: 'Demo 🔴 Too Loud (-10 dB) to see the block warning' },
-                { id: 'did-soft', label: 'Speak "Confirm" softly below the white limit line (or click 🟢 ▶ Try)' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'nav-playback',
-            icon: '🎬',
-            xp: 150,
-            title: 'Level 4 · Clip Navigation & Video Playback by Voice',
-            desc: 'Watch the live mini-player below! Jump to any clip by number or ordinal, control playback, loop, speed, and nudge frame-by-frame hands-free.',
-            spotlight: '[data-action="play"]',
-            spotlightLabel: 'Playback & Clip Navigation',
-            visualMode: 'player',
-            cards: [
-                { cmd: 'next clip / previous clip', desc: 'Move forward or backward one clip (also "next" / "prev" / "back")', try: { kind: 'voice', value: 'Next clip' } },
-                { cmd: 'clip 4 / fourth clip', desc: 'Jump straight to any clip by number ("go to clip 4" or "fourth clip")', try: { kind: 'voice', value: 'Fourth clip' } },
-                { cmd: 'play / pause / replay', desc: 'Toggle playback or restart the current clip from its start frame', try: { kind: 'voice', value: 'Replay' } },
-                { cmd: 'loop / toggle loop', desc: 'Toggle automatic clip looping ON or OFF', try: { kind: 'voice', value: 'Toggle loop' } },
-                { cmd: 'faster / slower / speed 1.5', desc: 'Step playback speed or set exact speed (0.5, 0.75, 1, 1.25, 1.5, 2)', try: { kind: 'voice', value: 'Speed 1.5' } },
-                { cmd: 'step forward / step back', desc: 'Pause and nudge the video frame forward or backward by 0.15s', try: { kind: 'voice', value: 'Step forward' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand picks up a glass jar from the shelf.',
-            questTitle: 'Mission: Jump to Clip 4, change speed, and step a frame in the mini-player!',
-            steps: [
-                { id: 'jump4', label: 'Jump to Clip 4 (say "Clip 4" or "Fourth clip")' },
-                { id: 'spd', label: 'Change speed (say "Faster" or "Speed 1.5")' },
-                { id: 'step', label: 'Nudge video (say "Step forward", "Replay", or "Toggle loop")' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'panels-ui',
-            icon: '🖥️',
-            xp: 100,
-            title: 'Level 5 · Overlay Panels & Fullscreen by Voice',
-            desc: 'Control every overlay panel without touching your mouse! Watch the mini-viewport react as you toggle Fullscreen, Captions, Scale, Suggestions, Descriptions, and Cmds.',
-            spotlight: '[data-action="suggestions"]',
-            spotlightLabel: 'Overlay Panels & Cheat Sheets',
-            visualMode: 'panels',
-            cards: [
-                { cmd: 'fullscreen / exit fullscreen', desc: 'Enter or exit persistent overlay fullscreen mode', try: { kind: 'voice', value: 'Full screen' } },
-                { cmd: 'hide / show / toggle captions', desc: 'Hide or show the in-video caption overlay to inspect hands clearly', try: { kind: 'voice', value: 'Hide captions' } },
-                { cmd: 'hide / show / toggle scale', desc: 'Hide or show the bottom clip timeline scale in fullscreen', try: { kind: 'voice', value: 'Hide scale' } },
-                { cmd: 'open suggestions · objects tab · suggestion [N]', desc: 'Open Suggestions, switch tabs & insert numbered suggestions by voice!', try: { kind: 'voice', value: 'Insert object 1 at the end' } },
-                { cmd: 'replace right hand description with one before it', desc: 'Copy Left / Right / Both hands from previous clip (or insert at start/end)!', try: { kind: 'voice', value: 'Replace right hand description with one before it' } },
-                { cmd: 'show / hide commands', desc: 'Open or close the searchable Voice Cmds reference sheet anytime', try: { kind: 'voice', value: 'Show commands' } }
-            ],
-            sandboxCaption: 'Right hand: The right hand wipes the metal countertop with a blue cloth.',
-            questTitle: 'Mission: Toggle Fullscreen, hide/show Captions or Scale, and open Suggestions or Descriptions',
-            steps: [
-                { id: 'p-fs', label: 'Toggle Fullscreen (say "Full screen")' },
-                { id: 'p-vis', label: 'Toggle Captions or Scale (say "Hide captions" or "Hide scale")' },
-                { id: 'p-side', label: 'Open a panel (say "Open suggestions", "Open descriptions", or "Show commands")' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'main-hand-control',
-            icon: '✋',
-            xp: 150,
-            core: true,
-            title: 'Level 6 · MAIN EDITING: Select, Remove, Add & Swap Hands',
-            desc: 'Core action #1! Know how to select the hand button, remove an unneeded Left/Right hand section cleanly, add a missing hand in canonical order (Left ALWAYS above Right), or swap them.',
-            spotlight: null,
-            visualMode: 'fields',
-            cards: [
-                { cmd: 'select left hand / right hand / both hands', desc: 'Clicks the native Hand selector button (also "select on left hand")', try: { kind: 'voice', value: 'Select left hand' } },
-                { cmd: 'remove left hand / cut right hand', desc: 'Deletes that entire hand line & auto-switches selector to the remaining hand!', try: { kind: 'voice', value: 'Remove left hand' } },
-                { cmd: 'add left hand [optional text]', desc: 'Inserts "Left hand: The left hand" ABOVE Right hand & selects Both Hands', try: { kind: 'voice', value: 'Add left hand steadies the cup' } },
-                { cmd: 'add right hand [optional text]', desc: 'Inserts "Right hand: The right hand" BELOW Left hand & updates selector', try: { kind: 'voice', value: 'Add right hand opens the lid' } },
-                { cmd: 'left hand [action] / right hand [action]', desc: 'Direct shortcut: adds or appends that hand action in canonical order', try: { kind: 'voice', value: 'Right hand pours water from a kettle' } },
-                { cmd: 'swap hands  (or X key)', desc: 'Swaps Left & Right action bodies and flips hand references automatically', try: { kind: 'voice', value: 'Swap hands' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a strainer.\nRight hand: The right hand pours water from a kettle.',
-            questTitle: 'Main Mission: Select Left Hand, Remove Left Hand (watch badge auto-switch!), Add it back above Right Hand & Swap!',
-            steps: [
-                { id: 'mh-sel', label: 'Select native hand button (say "Select left hand" or "Select on left hand")' },
-                { id: 'mh-rem', label: 'Remove the left hand (say "Remove left hand" — watch line vanish & selector become Right Hand)' },
-                { id: 'mh-add', label: 'Add left hand back (say "Add left hand steadies the cup" — inserted ABOVE Right hand)' },
-                { id: 'mh-swap', label: 'Swap hands (say "Swap hands")' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'main-partial-update',
-            icon: '⚡',
-            xp: 200,
-            core: true,
-            title: 'Level 7 · MAIN EDITING: Shorten, Full & Partial Hand Updates',
-            desc: 'Core action #2! When a description needs no change, say "shorten left/right/both hands" to strip redundant "the left/right hand". Or do a full rewrite ("update left hand") or a PARTIAL update inside ONLY one hand!',
-            spotlight: null,
-            cards: [
-                { cmd: 'shorten left hand / right hand / both hands', desc: 'Strips redundant "The left/right hand" when no other description change is needed!', try: { kind: 'voice', value: 'Shorten both hands' } },
-                { cmd: 'update left hand  (2-step full rewrite)', desc: 'Highlights ONLY the left-hand action body & waits for your replacement', try: { kind: 'voice', value: 'Update left hand' } },
-                { cmd: 'update right [new action]  (1-shot)', desc: 'Rewrites the right-hand action body in a single breath', try: { kind: 'voice', value: 'Update right wipes the ceramic jar' } },
-                { cmd: 'in left hand replace [X] with [Y]', desc: 'PARTIAL update: changes X → Y ONLY inside Left Hand (even if Right Hand has X!)', try: { kind: 'voice', value: 'In left hand replace white paper with blue cloth' } },
-                { cmd: 'select [word] on left hand', desc: 'PARTIAL select: highlights ONLY that word inside Left Hand — Hold ` to replace it', try: { kind: 'voice', value: 'Select bowl on left hand' } },
-                { cmd: 'in left hand remove [X] / append to left hand', desc: 'PARTIAL cut or extend inside Left Hand while keeping the rest intact', try: { kind: 'voice', value: 'In left hand remove on the table' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a white paper over a bowl on the table.\nRight hand: The right hand folds a white paper on the table.',
-            questTitle: 'Main Mission: Shorten the redundant "the left/right hand", do a partial replace ONLY on Left Hand, and test Full Update!',
-            steps: [
-                { id: 'mp-short', label: 'Shorten redundant prefix: say "Shorten left hand" or "Shorten both hands"' },
-                { id: 'mp-rep', label: 'Partial replace ONLY on Left Hand: say "In left hand replace white paper with blue cloth"' },
-                { id: 'mp-sel', label: 'Select/Cut on Left Hand: say "Select bowl on left hand" or "In left hand remove on the table"' },
-                { id: 'mp-full', label: 'Full rewrite: say "Update left hand" (or 1-shot "Update right wipes the ceramic jar")' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'main-specific-pos',
-            icon: '🎯',
-            xp: 150,
-            core: true,
-            title: 'Level 8 · MAIN EDITING: Go to a Specific Position & Insert',
-            desc: 'Core action #3! Jump the blinking cursor straight to any exact spot — start/end of Left Hand, before/after any word (even scoped to one hand), or 1-shot insert without moving your mouse.',
-            spotlight: null,
-            cards: [
-                { cmd: 'go to left hand / append to left hand', desc: 'Jumps blinking cursor to the exact END of the Left Hand line (ready to dictate)', try: { kind: 'voice', value: 'Go to left hand' } },
-                { cmd: 'start of left hand / end of right hand', desc: 'Jumps cursor to the exact START or END of that hand\'s action body', try: { kind: 'voice', value: 'Start of left hand' } },
-                { cmd: 'before [word]  /  after [word]', desc: 'Places cursor right before or after a specific word (also "before bottle in right hand")', try: { kind: 'voice', value: 'Before bottle in right hand' } },
-                { cmd: 'insert [X] before/after [Y] · at start/end', desc: 'Insert anywhere — appending after a full stop automatically moves "." to the end!', try: { kind: 'voice', value: 'Insert carefully at the end of right hand' } },
-                { cmd: 'go to start  /  go to end', desc: 'Jumps cursor to the very beginning or very end of the entire caption', try: { kind: 'voice', value: 'Go to start' } },
-                { cmd: 'next word  /  previous word', desc: 'Steps the blinking cursor forward or backward one word at a time', try: { kind: 'voice', value: 'Next word' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand steadies a bottle on the tray.\nRight hand: The right hand picks up a bottle from the counter.',
-            questTitle: 'Main Mission: Jump to a specific hand position, place cursor before a word in Right Hand, and do a 1-shot Insert!',
-            steps: [
-                { id: 'pos-hand', label: 'Jump to hand edge: say "Go to left hand" or "Start of left hand"' },
-                { id: 'pos-word', label: 'Jump to exact word: say "Before bottle in right hand" or "Next word"' },
-                { id: 'pos-ins', label: '1-shot insert: say "Insert green before bottle"' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'replace-ops',
-            icon: '✏️',
-            xp: 150,
-            title: 'Level 9 · Word, Replace-All & Multi-Word Range Replace',
-            desc: 'Fix one word, replace every duplicate across the caption at once, or swap an entire multi-word slice from A to B. Pro tip: "change" and "fix" are super crisp for speech recognition!',
-            spotlight: null,
-            cards: [
-                { cmd: 'replace / change / fix [X] with [Y]', desc: 'Replaces phrase X with Y (fuzzy-matches minor slips & "two" ↔ "2")', try: { kind: 'voice', value: 'Replace brown with white' } },
-                { cmd: 'replace all [X] with [Y]', desc: 'Replaces EVERY occurrence of word X across the entire caption', try: { kind: 'voice', value: 'Replace all table with counter' } },
-                { cmd: 'replace from [A] to [B] with [C]', desc: '1-shot range replace: swaps everything from A through B with C', try: { kind: 'voice', value: 'Replace from cake to table with metal bowl' } },
-                { cmd: 'replace from [A] to [B]', desc: '2-step range replace: highlights A…B in DICTATE mode for your next phrase', try: { kind: 'voice', value: 'Replace from white to table' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a brown cake on the wooden table beside another table.',
-            questTitle: 'Mission: Replace a single word, use "replace all", and try a range replace!',
-            steps: [
-                { id: 'r-one', label: 'Single replace: "Replace brown with white"' },
-                { id: 'r-all', label: 'Global replace: "Replace all table with counter"' },
-                { id: 'r-rng', label: 'Range replace: "Replace from cake to counter with metal bowl" (or Reset & try)' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'delete-undo',
-            icon: '✂️',
-            xp: 150,
-            title: 'Level 10 · Cut, Range Delete, Clear & 25-Step Undo',
-            desc: 'Trim filler words or whole ranges with automatic space/punctuation cleanup — and never worry about mistakes because every clip keeps a 25-step voice Undo stack.',
-            spotlight: null,
-            cards: [
-                { cmd: 'cut / delete / remove [word]', desc: 'Deletes a specific word or phrase cleanly', try: { kind: 'voice', value: 'Cut plastic' } },
-                { cmd: 'remove from [A] to [B]', desc: 'Deletes everything from word A through word B ("from" is optional)', try: { kind: 'voice', value: 'Remove from over to table' } },
-                { cmd: 'undo  /  remove last', desc: 'Restores the previous caption state instantly (25 levels per clip)', try: { kind: 'voice', value: 'Undo' } },
-                { cmd: 'clear caption', desc: 'Clears the entire caption cleanly (also fully undoable!)', try: { kind: 'voice', value: 'Clear caption' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a metal strainer over a plastic bowl on the wooden table.',
-            questTitle: 'Mission: Cut a word or range, try "Clear caption", and restore with "Undo"!',
-            steps: [
-                { id: 'd-cut', label: 'Cut text (say "Cut plastic" or "Remove from over to table")' },
-                { id: 'd-clr', label: 'Wipe caption (say "Clear caption")' },
-                { id: 'd-undo', label: 'Restore it (say "Undo")' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'select-cycle',
-            icon: '🔍',
-            xp: 150,
-            title: 'Level 11 · Precision Selection & Duplicate Cycling',
-            desc: 'Highlight any word or range (by voice OR mouse!). When text is highlighted, holding ` automatically enters Dictate mode if no command is triggered — so you can speak the replacement right away!',
-            spotlight: null,
-            cards: [
-                { cmd: 'select / pick / find [word]', desc: 'Highlights word(s) in DICTATE mode — repeat to cycle 1/2 → 2/2!', try: { kind: 'voice', value: 'Select white' } },
-                { cmd: 'select from [A] to [B]', desc: 'Highlights the entire segment from word A through word B', try: { kind: 'voice', value: 'Select from paper to bowl' } },
-                { cmd: 'delete  (while selected)', desc: 'Deletes whatever text is currently highlighted', try: { kind: 'voice', value: 'Delete' } },
-                { cmd: 'Speak replacement (or replace with X)', desc: 'Overwrites the highlighted span cleanly', try: { kind: 'voice', value: 'green' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand uses white paper to wipe a white ceramic bowl.',
-            questTitle: 'Mission: Select "white" (try it twice to see 1/2 → 2/2!), then replace or delete the selection',
-            steps: [
-                { id: 's-sel', label: 'Highlight a word or range (say "Select white" or "Select from paper to bowl")' },
-                { id: 's-act', label: 'Act on the selection (say "green" to replace, or "Delete" to remove it)' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'dictate-append',
-            icon: '🗣️',
-            xp: 100,
-            title: 'Level 12 · Free Dictation, Appending & Exiting Dictate Mode',
-            desc: 'Need to add words at the end or speak freely? Use "append [text]" for one-shot adding, or say "dictate" to stay in continuous DICTATE mode until you say "stop dictate".',
-            spotlight: null,
-            cards: [
-                { cmd: 'append [words]', desc: 'One-shot: immediately appends words at the cursor without changing mode', try: { kind: 'voice', value: 'Append on the wooden table' } },
-                { cmd: 'insert [words]', desc: 'Same one-shot insert right at your current cursor position', try: { kind: 'voice', value: 'Insert carefully' } },
-                { cmd: 'dictate  /  start typing', desc: 'Enters persistent DICTATE mode (badge turns RED) for multi-sentence typing', try: { kind: 'voice', value: 'Dictate' } },
-                { cmd: 'stop dictate / command mode', desc: 'Exits DICTATE mode and returns to BLUE COMMAND mode immediately', try: { kind: 'voice', value: 'Stop dictate' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a white ceramic bowl',
-            questTitle: 'Mission: One-shot append text, then enter DICTATE mode and exit back to COMMAND mode',
-            steps: [
-                { id: 'did-append', label: 'One-shot append (say "Append on the wooden table")' },
-                { id: 'did-mode', label: 'Enter DICTATE mode (say "Dictate") and exit (say "Stop dictate")' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'errors-metadata',
-            icon: '⚠️',
-            xp: 150,
-            title: 'Level 13 · All Error Flows & Clip Metadata Fields',
-            desc: 'Fill every standard error caption in one shot (or 2-step "Error" → choice), trigger the native Return dialog, and set Hand / Movement / Multiple / Scene fields by voice!',
-            spotlight: null,
-            visualMode: 'fields',
-            cards: [
-                { cmd: 'error  →  [type]', desc: '2-step: say "Error" to enter amber AWAITING_ERROR mode, then name the type', try: { kind: 'voice', value: 'Error' } },
-                { cmd: 'error idle / no valid action', desc: 'Fills "Both hands: remain idle"', try: { kind: 'voice', value: 'Error idle' } },
-                { cmd: 'error out of frame / unclear / image quality', desc: 'Fills exact standard unidentifiable-hand-action sentence', try: { kind: 'voice', value: 'Error out of frame' } },
-                { cmd: 'error multiple actions  /  error other', desc: 'Toggles Multiple actions or enters DICTATE for custom error text', try: { kind: 'voice', value: 'Error multiple actions' } },
-                { cmd: 'native error / return clip', desc: 'Exits fullscreen & opens the native LABOUR clip error dialog', try: { kind: 'voice', value: 'Native error' } },
-                { cmd: 'small / large · scene [description]', desc: 'Clicks Small/Large movement & fills the native Scene input', try: { kind: 'voice', value: 'Scene kitchen counter' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand moves toward the counter.',
-            questTitle: 'Mission: Fill a standard error template, set Movement or Scene metadata, and test "Native error" or "Error multiple actions"',
-            steps: [
-                { id: 'e-tpl', label: 'Fill an error template (say "Error out of frame" or "Error idle")' },
-                { id: 'e-meta', label: 'Set a field (say "Large", "Select right hand", or "Scene kitchen counter")' },
-                { id: 'e-adv', label: 'Try "Error multiple actions" or "Native error"' }
-            ],
-            allowMic: true
-        },
-        {
-            id: 'workflow-boss',
-            icon: '🏆',
-            xp: 200,
-            title: 'Level 14 · Final Boss: Confirm, Unlock, Rework & Submit',
-            desc: 'Complete the real annotator loop! Jump to red auditor-marked wrong clips, unlock confirmed clips, save drafts, confirm clips, and submit the completed batch!',
-            spotlight: '[data-action="voice-help"]',
-            spotlightLabel: 'Searchable Voice Cmds Sheet (Cmds)',
-            visualMode: 'rework',
-            cards: [
-                { cmd: 'next marked / previous marked (G)', desc: 'Jump directly between red-striped ⚑ auditor-marked wrong clips', try: { kind: 'voice', value: 'Next marked' } },
-                { cmd: 'cancel confirm / unlock clip', desc: 'Unlocks an already-confirmed clip so you can edit it again', try: { kind: 'voice', value: 'Cancel confirm' } },
-                { cmd: 'save draft / save', desc: 'Clicks LABOUR native Save draft (also Alt+S while typing)', try: { kind: 'voice', value: 'Save draft' } },
-                { cmd: 'confirm / confirmed', desc: 'Confirms the current clip & automatically advances to the next unchecked clip', try: { kind: 'voice', value: 'Confirm' } },
-                { cmd: 'submit / submit task', desc: 'Confirm the current clip, or explicitly submit the completed batch & load the next video', try: { kind: 'voice', value: 'Submit task' } }
-            ],
-            sandboxCaption: 'Left hand: The left hand holds a metal bowl.\nRight hand: The right hand stirs the batter with a spoon.',
-            questTitle: 'Final Boss Mission: Jump to a marked clip, unlock/confirm it, and Submit the task to earn your Pilot Badge!',
-            steps: [
-                { id: 'b-mark', label: 'Jump to auditor-marked clip (say "Next marked")' },
-                { id: 'b-conf', label: 'Confirm the clip (say "Confirm" — try "Cancel confirm" or "Save draft" too!)' },
-                { id: 'b-sub', label: 'Submit the batch (say "Submit task")' }
-            ],
-            allowMic: true
-        }
-    ];
 
-    class TutorialManager {
-        constructor() {
-            this.active = false;
-            this.annotator = null;
-            this.levelIndex = 0;
-            this.completedLevels = new Set();
-            this.stepDone = new Set();
-            this.triedCards = new Set();
-            this.xp = 0;
-            this.streak = 0;
-            this.finished = false;
-            this.autoTriggeredThisPage = false;
-            this.sandbox = null;
-            this.root = null;
-            this.spotlightEl = null;
-            this.cardEl = null;
-            this.resizeHandler = () => this._positionSpotlight();
-            this.keyHandler = event => this._onKey(event);
-        }
-
-        shouldAutoRun() {
-            return TUTORIAL_AUTO_RUN && !this.autoTriggeredThisPage && tutorialCompletedRev() < TUTORIAL_REVISION;
-        }
-
-        maybeAutoStart(annotator) {
-            if (!annotator || this.active || !this.shouldAutoRun()) return;
-            this.autoTriggeredThisPage = true;
-            setTimeout(() => {
-                if (this.active || !annotator.root?.isConnected || tutorialCompletedRev() >= TUTORIAL_REVISION) return;
-                this.open(annotator, { startAt: 0, autoStarted: true });
-            }, 650);
-        }
-
-        open(annotator, { startAt = 0 } = {}) {
-            this.annotator = annotator || workspace || null;
-            if (this.annotator) {
-                this.annotator.pause();
-                this.annotator.showPanel(null, { restoreFocus: false });
-            }
-            this.active = true;
-            this.finished = false;
-            this.levelIndex = Math.max(0, Math.min(TUTORIAL_LEVELS.length - 1, startAt));
-            this._mount();
-            this._loadLevel(this.levelIndex);
-            window.addEventListener('resize', this.resizeHandler);
-            document.addEventListener('keydown', this.keyHandler, true);
-            this.root.hidden = false;
-            this._positionSpotlight();
-        }
-
-        close({ markDone = false } = {}) {
-            if (!this.active) return;
-            voiceController.endPushToTalk('blur');
-            this.active = false;
-            if (markDone) setTutorialCompletedRev(TUTORIAL_REVISION);
-            if (this.root) this.root.hidden = true;
-            if (this.spotlightEl) this.spotlightEl.hidden = true;
-            window.removeEventListener('resize', this.resizeHandler);
-            document.removeEventListener('keydown', this.keyHandler, true);
-            if (markDone) {
-                this.annotator?.message('Tutorial completed! Click "🎮 Tutorial" anytime to replay.');
-            }
-        }
-
-        _mount() {
-            if (this.root && this.root.isConnected) return;
-            const root = document.createElement('div');
-            root.className = 'la-tut-root';
-            root.setAttribute('role', 'dialog');
-            root.setAttribute('aria-modal', 'true');
-            root.setAttribute('aria-label', 'Labour Voice annotation script — Interactive Tutorial');
-            root.innerHTML = `
-                <div class="la-tut-backdrop"></div>
-                <div class="la-tut-spotlight" hidden><span class="la-tut-spotlight-tag"></span></div>
-                <div class="la-tut-card">
-                    <div class="la-tut-top">
-                        <span class="la-tut-level-pill"></span>
-                        <span class="la-tut-core-pill" hidden>⭐ Main Editing</span>
-                        <div class="la-tut-xp-wrap">
-                            <div class="la-tut-xp-bar"><div class="la-tut-xp-fill"></div></div>
-                            <span class="la-tut-xp-label"></span>
-                        </div>
-                        <span class="la-tut-streak" hidden></span>
-                        <button type="button" class="la-tut-close" data-tut-close title="Close tutorial (Esc)" aria-label="Close tutorial">×</button>
-                    </div>
-                    <div class="la-tut-map"></div>
-                    <div class="la-tut-body"></div>
-                    <div class="la-tut-footer">
-                        <div class="la-tut-footer-left">
-                            <button type="button" class="la-tut-btn" data-tut-prev>← Back</button>
-                            <button type="button" class="la-tut-btn" data-tut-skip title="Mark tutorial complete so it will not auto-open until a future update">Skip &amp; Don't Show Again</button>
-                        </div>
-                        <div class="la-tut-footer-right">
-                            <button type="button" class="la-tut-btn la-tut-btn-primary" data-tut-next>Next Quest →</button>
-                        </div>
-                    </div>
-                </div>
-            `;
-            document.body.append(root);
-            this.root = root;
-            this.spotlightEl = root.querySelector('.la-tut-spotlight');
-            this.cardEl = root.querySelector('.la-tut-card');
-
-            root.addEventListener('pointerdown', event => {
-                const micBtn = event.target.closest('[data-tut-mic]');
-                if (micBtn && event.button === 0 && !micBtn.disabled) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    try { micBtn.setPointerCapture(event.pointerId); } catch {}
-                    voiceController.startPushToTalk('button');
-                    this.onMicStateChange();
-                    return;
-                }
-                event.stopPropagation();
-            });
-            for (const evType of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-                root.addEventListener(evType, event => {
-                    if (event.target.closest('[data-tut-mic]')) {
-                        voiceController.endPushToTalk('button');
-                        this.onMicStateChange();
-                    }
-                });
-            }
-            root.addEventListener('click', event => {
-                event.stopPropagation();
-                if (event.target.closest('[data-tut-close]')) { this.close({ markDone: false }); return; }
-                if (event.target.closest('[data-tut-skip]')) { this.close({ markDone: true }); return; }
-                if (event.target.closest('[data-tut-finish]')) { this.close({ markDone: true }); return; }
-                if (event.target.closest('[data-tut-replay]')) {
-                    this.completedLevels.clear();
-                    this.triedCards.clear();
-                    this.xp = 0;
-                    this.streak = 0;
-                    this.finished = false;
-                    this._loadLevel(0);
-                    return;
-                }
-                if (event.target.closest('[data-tut-prev]')) {
-                    if (this.finished) { this.finished = false; this._loadLevel(TUTORIAL_LEVELS.length - 1); }
-                    else if (this.levelIndex > 0) this._loadLevel(this.levelIndex - 1);
-                    return;
-                }
-                if (event.target.closest('[data-tut-next]')) {
-                    if (this.finished) { this.close({ markDone: true }); return; }
-                    if (this.levelIndex < TUTORIAL_LEVELS.length - 1) this._loadLevel(this.levelIndex + 1);
-                    else { this.finished = true; setTutorialCompletedRev(TUTORIAL_REVISION); this._render(); }
-                    return;
-                }
-                const nodeBtn = event.target.closest('[data-tut-jump]');
-                if (nodeBtn) {
-                    this.finished = false;
-                    this._loadLevel(Number(nodeBtn.dataset.tutJump));
-                    return;
-                }
-                if (event.target.closest('[data-tut-reset]')) {
-                    this._resetSandbox();
-                    this._render();
-                    return;
-                }
-                const cardTryBtn = event.target.closest('[data-tut-card-try]');
-                if (cardTryBtn) {
-                    const idx = Number(cardTryBtn.dataset.tutCardTry);
-                    const lvl = TUTORIAL_LEVELS[this.levelIndex];
-                    const card = lvl?.cards?.[idx];
-                    if (card?.try) {
-                        this.triedCards.add(`${lvl.id}:${idx}`);
-                        this._runSimulation(card.try);
-                    }
-                }
-            });
-        }
-
-        _loadLevel(index) {
-            this.levelIndex = Math.max(0, Math.min(TUTORIAL_LEVELS.length - 1, index));
-            this.stepDone.clear();
-            this._resetSandbox();
-            this._render();
-            this._positionSpotlight();
-        }
-
-        _resetSandbox() {
-            const lvl = TUTORIAL_LEVELS[this.levelIndex];
-            this.sandbox = {
-                caption: lvl.sandboxCaption || '',
-                prevCaption: null,
-                selection: null,
-                mode: 'COMMAND',
-                undoStack: [],
-                handField: 'Both Hands',
-                motionField: 'Small',
-                multipleActions: false,
-                scene: '',
-                clipNumber: 2,
-                mockClipCaptions: {
-                    1: 'Left hand: The left hand holds a metal bowl.\nRight hand: The right hand pours water from a kettle.',
-                    2: lvl.sandboxCaption || '',
-                    3: 'Left hand: The left hand wipes the counter with a blue cloth.\nRight hand: The right hand closes the green lid.'
-                },
-                mockSuggestions: {
-                    actions: [{ text: 'holds' }, { text: 'picks up' }, { text: 'wipes' }, { text: 'pours' }],
-                    objects: [{ text: 'metal bowl' }, { text: 'wooden table' }, { text: 'blue cloth' }, { text: 'green bottle' }],
-                    templates: [...ERROR_TEXTS, ...HAND_TEXTS]
-                },
-                suggestionCategory: 'actions',
-                suggestionSelected: 0,
-                flaggedClips: [2, 4],
-                confirmedClips: new Set(lvl.id === 'workflow-boss' ? [1, 3, 5] : []),
-                speed: 1,
-                playing: true,
-                loop: true,
-                mediaTime: 4.2,
-                fullscreen: false,
-                captionVisible: true,
-                scaleVisible: true,
-                suggestionsOpen: false,
-                descriptionsOpen: false,
-                commandsOpen: false,
-                nativeErrorOpened: false,
-                draftSaved: false,
-                taskSubmitted: false,
-                micStopped: false,
-                enteredDictate: false,
-                exitedDictate: false,
-                keysTried: new Set(),
-                lastStatus: 'Click ▶ Try on any command card above, or hold ` / 🎙 Hold to Speak!',
-                lastStatusKind: 'info',
-                flashOk: false,
-                lastAction: null,
-                lastTranscript: '',
-                didDelete: false,
-                didClear: false,
-                didUndo: false,
-                didReplaceAll: false,
-                didReplaceRange: false,
-                didReplaceSingle: false,
-                didSelect: false,
-                didRelInsert: false,
-                didCursorJump: false
-            };
-        }
-
-        getSandboxCaption() {
-            return this.sandbox ? this.sandbox.caption : '';
-        }
-
-        getSandboxMode() {
-            return this.sandbox ? this.sandbox.mode : 'COMMAND';
-        }
-
-        _createSandboxBridge() {
-            const sb = this.sandbox;
-            const bridge = {
-                get mode() { return sb.mode; },
-                set mode(v) { sb.mode = v; },
-                annotator: {
-                    clips: [1, 2, 3, 4, 5].map(n => ({ number: n, auditorWrong: sb.flaggedClips.includes(n) })),
-                    get captionVisible() { return sb.captionVisible; },
-                    get scaleVisible() { return sb.scaleVisible; },
-                    get typingExpanded() { return sb.suggestionsOpen; },
-                    ui: {
-                        querySelector: sel => sel === '#la-description-copy' ? { hidden: !sb.descriptionsOpen } : null
+    // Optional companion userscripts can register before or after this script.
+    // Share the command grammar and PTT controls, without publishing the live editor.
+    function offerPracticeHost() {
+        if (practice) return;
+        document.dispatchEvent(new CustomEvent('labour:practice-host', {
+            detail: companion => {
+                if (practice || !companion) return null;
+                practice = companion;
+                return {
+                    workspace: () => workspace && {
+                        ui: workspace.ui,
+                        pause: () => workspace.pause(),
+                        showPanel: (...args) => workspace.showPanel(...args),
+                        message: text => workspace.message(text)
                     },
-                    updateField: name => {
-                        if (['Left Hand', 'Right Hand', 'Both Hands'].includes(name)) sb.handField = name;
-                        else if (['Small', 'Large'].includes(name)) sb.motionField = name;
-                        else if (name === 'multiple') sb.multipleActions = !sb.multipleActions;
-                        sb.lastAction = `field:${name}`;
-                        sb.flashOk = true;
+                    voiceController: {
+                        get supported() { return voiceController.supported; },
+                        get listenType() { return voiceController.listenType; },
+                        get pttHeld() { return voiceController.pttHeld; },
+                        get volumeGuard() { return { maxDb: voiceController.volumeGuard.maxDb }; },
+                        startPushToTalk: (...args) => voiceController.startPushToTalk(...args),
+                        endPushToTalk: source => voiceController.endPushToTalk(source),
+                        invalidateVoiceInput: () => voiceController.invalidateVoiceInput()
                     },
-                    action: name => {
-                        sb.lastAction = name;
-                        sb.flashOk = true;
-                        if (name === 'next') sb.clipNumber = Math.min(5, sb.clipNumber + 1);
-                        else if (name === 'previous') sb.clipNumber = Math.max(1, sb.clipNumber - 1);
-                        else if (name === 'next-flagged') {
-                            const nextF = sb.flaggedClips.find(n => n > sb.clipNumber) || sb.flaggedClips[0];
-                            sb.clipNumber = nextF;
-                        } else if (name === 'previous-flagged') {
-                            const prevF = [...sb.flaggedClips].reverse().find(n => n < sb.clipNumber) || sb.flaggedClips.at(-1);
-                            sb.clipNumber = prevF;
-                        } else if (name === 'play') sb.playing = !sb.playing;
-                        else if (name === 'replay') { sb.playing = true; sb.mediaTime = 0.0; }
-                        else if (name === 'loop') sb.loop = !sb.loop;
-                        else if (name === 'faster') sb.speed = SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(sb.speed) + 1)];
-                        else if (name === 'slower') sb.speed = SPEEDS[Math.max(0, SPEEDS.indexOf(sb.speed) - 1)];
-                        else if (name === 'step') { sb.playing = false; sb.mediaTime = +(sb.mediaTime + 0.15).toFixed(2); }
-                        else if (name === 'backstep') { sb.playing = false; sb.mediaTime = Math.max(0, +(sb.mediaTime - 0.15).toFixed(2)); }
-                        else if (name === 'fullscreen') sb.fullscreen = !sb.fullscreen;
-                        else if (name === 'captions') sb.captionVisible = !sb.captionVisible;
-                        else if (name === 'scale') sb.scaleVisible = !sb.scaleVisible;
-                        else if (name === 'suggestions') { sb.suggestionsOpen = !sb.suggestionsOpen; if (sb.suggestionsOpen) sb.descriptionsOpen = false; }
-                        else if (name === 'descriptions') { sb.descriptionsOpen = !sb.descriptionsOpen; if (sb.descriptionsOpen) sb.suggestionsOpen = false; }
-                        else if (name === 'save') { sb.draftSaved = true; }
-                        else if (name === 'cancel-confirm') { sb.confirmedClips.delete(sb.clipNumber); }
-                        else if (name === 'error') { sb.nativeErrorOpened = true; }
-                        else if (name === 'swap-hands') {
-                            const swapped = swapCaptionHands(sb.caption);
-                            if (swapped) {
-                                sb.prevCaption = sb.caption;
-                                sb.undoStack.push(sb.caption);
-                                sb.caption = swapped;
-                                sb.selection = null;
-                            }
-                        } else if (name === 'advance') {
-                            sb.confirmedClips.add(sb.clipNumber);
-                        }
-                    },
-                    select: num => { sb.clipNumber = num; sb.lastAction = `clip:${num}`; sb.flashOk = true; },
-                    setRate: rate => { sb.speed = rate; sb.lastAction = `speed:${rate}`; sb.flashOk = true; },
-                    showPanel: panel => {
-                        sb.commandsOpen = panel === 'voice-help';
-                        sb.lastAction = `panel:${panel || 'none'}`;
-                        sb.flashOk = true;
-                    }
-                },
-                setMode: nextMode => {
-                    const prev = sb.mode;
-                    sb.mode = nextMode;
-                    if (nextMode === 'DICTATE') sb.enteredDictate = true;
-                    if (prev === 'DICTATE' && nextMode === 'COMMAND') sb.exitedDictate = true;
-                },
-                stop: () => { sb.micStopped = true; sb.lastAction = 'stop'; sb.lastStatus = 'Auto listening turned OFF'; sb.flashOk = true; },
-                status: msg => { sb.lastStatus = String(msg || ''); },
-                getCaptionText: () => sb.caption,
-                getSelection: () => sb.selection || { start: sb.caption.length, end: sb.caption.length },
-                focusSelection: (start, end) => {
-                    const s = Math.max(0, Math.min(sb.caption.length, start));
-                    const e = Math.max(s, Math.min(sb.caption.length, end));
-                    sb.selection = { start: s, end: e };
-                    if (e > s) sb.didSelect = true;
-                    else sb.didCursorJump = true;
-                    return true;
-                },
-                deleteCurrentSelection: () => {
-                    if (!sb.selection || sb.selection.start === sb.selection.end) return false;
-                    const res = VoiceCaptionOps.deleteSpan(sb.caption, sb.selection.start, sb.selection.end);
-                    if (!res) return false;
-                    bridge.applyCaptionText(res.text, { caret: res.caret });
-                    sb.didDelete = true;
-                    sb.lastStatus = `Deleted "${res.matched}"`;
-                    return true;
-                },
-                applyCaptionText: (nextText, { recordUndo = true, caret = null } = {}) => {
-                    if (recordUndo && nextText !== sb.caption) {
-                        sb.prevCaption = sb.caption;
-                        sb.undoStack.push(sb.caption);
-                        if (!nextText) sb.didClear = true;
-                        else if (nextText.length < sb.caption.length) sb.didDelete = true;
-                    }
-                    sb.caption = nextText;
-                    const pos = caret === null ? nextText.length : Math.max(0, Math.min(nextText.length, caret));
-                    sb.selection = { start: pos, end: pos };
-                    sb.flashOk = true;
-                    return true;
-                },
-                dictateText: spoken => {
-                    const res = VoiceCaptionOps.applyDictatedText(sb.caption, bridge.getSelection(), spoken);
-                    bridge.applyCaptionText(res.text, { caret: res.caret });
-                    if (sb.mode === 'DICTATE') {
-                        sb.mode = 'COMMAND';
-                        sb.exitedDictate = true;
-                    }
-                    sb.lastAction = 'dictated';
-                    sb.lastStatus = `Dictated: "${spoken}"`;
-                },
-                undo: () => {
-                    if (!sb.undoStack.length) return false;
-                    sb.prevCaption = sb.caption;
-                    sb.caption = sb.undoStack.pop();
-                    sb.selection = null;
-                    sb.didUndo = true;
-                    sb.flashOk = true;
-                    return true;
-                },
-                setScene: val => { sb.scene = val; sb.lastAction = 'scene'; sb.flashOk = true; },
-                confirmCurrentClip: () => {
-                    sb.confirmedClips.add(sb.clipNumber);
-                    sb.lastAction = 'confirm';
-                    sb.flashOk = true;
-                    sb.lastStatus = `Confirmed Clip ${sb.clipNumber} ✓`;
-                },
-                submitOrConfirm: () => {
-                    sb.confirmedClips.add(sb.clipNumber);
-                    sb.lastAction = 'confirm';
-                    sb.flashOk = true;
-                    sb.lastStatus = 'Clip confirmed — say Submit task';
-                },
-                submitTask: () => {
-                    sb.taskSubmitted = true;
-                    sb.lastAction = 'submit';
-                    sb.flashOk = true;
-                    sb.lastStatus = '🚀 Task Submitted! Auto mode stays ON for next video!';
-                },
-                resolveDescriptionSource: raw => {
-                    const s = VoiceCaptionOps.cleanCommand(raw).toLowerCase().replace(/^the\s+/, '').trim();
-                    if (/^(?:(?:one|clip|description)\s+(?:from\s+)?before(?:\s+it)?|from\s+before|previous|prev|last|above|default|selected)/.test(s)) {
-                        const prevNum = Math.max(1, sb.clipNumber - 1);
-                        const txt = sb.mockClipCaptions[prevNum] || sb.mockClipCaptions[1];
-                        return { ok: true, clipNumber: prevNum, text: txt, label: `Clip ${prevNum}` };
-                    }
-                    const nm = s.match(/(?:clip|description)\s+([a-z0-9]+)/);
-                    if (nm) {
-                        const n = VoiceCaptionOps.parseSpokenNumber(nm[1]);
-                        if (sb.mockClipCaptions[n]) return { ok: true, clipNumber: n, text: sb.mockClipCaptions[n], label: `Clip ${n}` };
-                    }
-                    return { ok: false, error: `No mock description for "${raw}"` };
-                },
-                controlDescriptions: (action, arg) => {
-                    sb.descriptionsOpen = true;
-                    sb.lastAction = `desc:${action}`;
-                    sb.flashOk = true;
-                    return { number: 1, title: 'Clip 1' };
-                },
-                controlSuggestions: (action, arg) => {
-                    sb.suggestionsOpen = true;
-                    if (action === 'category') sb.suggestionCategory = arg;
-                    if (action === 'step') {
-                        const list = sb.mockSuggestions[sb.suggestionCategory] || [];
-                        if (list.length) sb.suggestionSelected = (sb.suggestionSelected + arg + list.length) % list.length;
-                    }
-                    sb.lastAction = `sugg:${action}`;
-                    sb.flashOk = true;
-                    return (sb.mockSuggestions[sb.suggestionCategory] || [])[sb.suggestionSelected] || null;
-                },
-                getSuggestionItem: ({ category = null, index = null } = {}) => {
-                    const cat = category || sb.suggestionCategory || 'actions';
-                    const list = sb.mockSuggestions[cat] || [];
-                    const idx = Number.isInteger(index) ? index - 1 : sb.suggestionSelected;
-                    return list[idx] || null;
-                }
-            };
-            return bridge;
-        }
-
-        _runSimulation(sim) {
-            if (sim.kind === 'key') {
-                this._handlePracticeKey(sim.value);
-                return;
+                    VoiceCommandRouter, VoiceCaptionOps, VoiceSpelling, SPEEDS, ERROR_TEXTS, HAND_TEXTS,
+                    VOICE_MAX_DB_DEFAULT, shortcutKey, shortcutAction, isVoiceHoldAction, swapCaptionHands, setText
+                };
             }
-            if (sim.kind === 'loud') {
-                const maxDb = voiceController.volumeGuard.maxDb ?? VOICE_MAX_DB_DEFAULT;
-                this.onMeterLevel(-10, maxDb, true);
-                this.onVoiceUtterance({ text: sim.value, wasTooLoud: true, peakDb: -10, maxDb });
-                return;
-            }
-            if (sim.kind === 'soft') {
-                const maxDb = voiceController.volumeGuard.maxDb ?? VOICE_MAX_DB_DEFAULT;
-                this.onMeterLevel(Math.min(-26, maxDb - 6), maxDb, false);
-                this.onVoiceUtterance({ text: sim.value, wasTooLoud: false, peakDb: Math.min(-26, maxDb - 6), maxDb });
-                return;
-            }
-            if (sim.kind === 'voice') {
-                this.onVoiceUtterance({ text: sim.value, wasTooLoud: false, peakDb: -26, maxDb: voiceController.volumeGuard.maxDb });
-            }
-        }
-
-        _handlePracticeKey(keyName) {
-            const lvl = TUTORIAL_LEVELS[this.levelIndex];
-            if (!lvl || lvl.id !== 'workspace-keys') return;
-            const sb = this.sandbox;
-            if (keyName === 'Space') sb.playing = !sb.playing;
-            else if (keyName === 'ArrowRight') sb.clipNumber = Math.min(5, sb.clipNumber + 1);
-            else if (keyName === 'ArrowLeft') sb.clipNumber = Math.max(1, sb.clipNumber - 1);
-            else if (keyName === 'F') sb.fullscreen = !sb.fullscreen;
-            else if (keyName === '=') sb.speed = SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(sb.speed) + 1)];
-            else if (keyName === 'J') sb.suggestionsOpen = !sb.suggestionsOpen;
-            else if (keyName === 'E') sb.selection = { start: 0, end: 0 };
-            sb.keysTried.add(keyName);
-            sb.lastStatus = `⌨️ Key "${keyName}" executed in practice arena!`;
-            sb.lastStatusKind = 'success';
-            sb.flashOk = true;
-            if (sb.keysTried.size >= 1) this._completeStep('k1');
-            if (sb.keysTried.size >= 2) this._completeStep('k2');
-            this._render();
-        }
-
-        onMicStateChange() {
-            if (!this.active || !this.root) return;
-            const btn = this.root.querySelector('[data-tut-mic]');
-            if (!btn) return;
-            const live = voiceController.listenType === 'ptt' && voiceController.pttHeld;
-            btn.dataset.listening = String(live);
-            setText(btn, live ? '🔴 Speaking… (release to run)' : '🎙 Hold to Speak (or hold `)');
-        }
-
-        onVoiceInterim(preview) {
-            if (!this.active || !this.root) return;
-            const fb = this.root.querySelector('.la-tut-feedback');
-            if (fb) {
-                fb.dataset.kind = 'info';
-                setText(fb, `Hearing: "… ${preview}"`);
-            }
-        }
-
-        onMeterLevel(db, maxDb, tripped) {
-            if (!this.active || !this.root) return;
-            const fill = this.root.querySelector('.la-tut-meter-fill');
-            const limit = this.root.querySelector('.la-tut-meter-limit');
-            const readout = this.root.querySelector('.la-tut-meter-readout');
-            if (!fill) return;
-            const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
-            fill.style.width = `${pct.toFixed(1)}%`;
-            const over = maxDb !== null && (tripped || db > maxDb);
-            const near = maxDb !== null && !over && db > maxDb - 5;
-            fill.style.backgroundColor = over ? '#ef4444' : near ? '#f59e0b' : '#22c55e';
-            if (limit && maxDb !== null) {
-                limit.style.left = `${Math.max(0, Math.min(100, ((maxDb + 60) / 60) * 100)).toFixed(1)}%`;
-            }
-            if (readout) {
-                setText(readout, maxDb === null ? `${Math.round(db)} dB` : `${Math.round(db)} / ${maxDb} dB`);
-            }
-        }
-
-        onVoiceUtterance({ text, wasTooLoud, directInsert = false, peakDb, maxDb }) {
-            if (!this.active) return;
-            const lvl = TUTORIAL_LEVELS[this.levelIndex];
-            const sb = this.sandbox;
-            sb.lastTranscript = text;
-            sb.flashOk = false;
-
-            if (wasTooLoud) {
-                sb.lastStatus = `🔇 Too loud (${peakDb} dB > max ${maxDb} dB) — Blocked! Speak softer to keep the office quiet.`;
-                sb.lastStatusKind = 'warn';
-                if (lvl.id === 'db-guard') this._completeStep('saw-loud');
-                this._render();
-                return;
-            }
-
-            if (!text) return;
-
-            const cleanLower = VoiceCaptionOps.cleanCommand(text).toLowerCase();
-            if (/^(?:next\s+(?:quest|level|step)|continue\s+tutorial)$/.test(cleanLower)) {
-                if (this.finished) { this.close({ markDone: true }); return; }
-                if (this.levelIndex < TUTORIAL_LEVELS.length - 1) this._loadLevel(this.levelIndex + 1);
-                else { this.finished = true; setTutorialCompletedRev(TUTORIAL_REVISION); this._render(); }
-                return;
-            }
-            if (/^(?:(?:previous|prev)\s+(?:quest|level))$/.test(cleanLower)) {
-                if (this.finished) { this.finished = false; this._loadLevel(TUTORIAL_LEVELS.length - 1); }
-                else if (this.levelIndex > 0) this._loadLevel(this.levelIndex - 1);
-                return;
-            }
-            if (/^reset\s+sandbox$/.test(cleanLower)) {
-                this._resetSandbox();
-                this._render();
-                return;
-            }
-            if (this.finished) return;
-
-            const prevCaption = sb.caption;
-            const prevMode = sb.mode;
-            const prevClip = sb.clipNumber;
-            const prevSpeed = sb.speed;
-            const bridge = this._createSandboxBridge();
-            let ok = true;
-            if (directInsert) {
-                const special=VoiceSpelling.apply(text,bridge);
-                if(special===null){
-                    bridge.dictateText(text);
-                    sb.lastStatus = `Direct inserted: "${text}"`;
-                }else ok=special;
-            } else {
-                ok = VoiceCommandRouter.route(text, bridge);
-            }
-            sb.lastStatusKind = ok ? 'success' : 'warn';
-
-            if (/\breplace\s+all\b/i.test(cleanLower) && sb.caption !== prevCaption) sb.didReplaceAll = true;
-            else if (/\b(?:replace|change|fix)\s+from\b/i.test(cleanLower) && (sb.caption !== prevCaption || sb.mode === 'DICTATE')) sb.didReplaceRange = true;
-            else if (/\b(?:replace|change|fix)\b/i.test(cleanLower) && sb.caption !== prevCaption) sb.didReplaceSingle = true;
-            if (/^(?:(?:in|on)\s+(?:the\s+)?(?:left|right|both)\s+hands?\s+)?(?:insert|add)\s+.+\s+(?:before|after|at\s+(?:the\s+)?(?:start|beginning|end))\b/i.test(cleanLower) && sb.caption !== prevCaption) sb.didRelInsert = true;
-
-            if (lvl.id === 'ptt-vs-auto') {
-                if (sb.clipNumber !== prevClip || sb.lastAction === 'next' || sb.lastAction === 'replay') this._completeStep('v-nav');
-                if (sb.micStopped || /^(?:cancel|command\s+mode|stop\s+listening|mic\s+off)$/i.test(cleanLower)) this._completeStep('v-ctrl');
-            } else if (lvl.id === 'db-guard') {
-                if (ok) this._completeStep('did-soft');
-            } else if (lvl.id === 'nav-playback') {
-                if (sb.clipNumber === 4) this._completeStep('jump4');
-                if (sb.speed !== prevSpeed || String(sb.lastAction || '').startsWith('speed:') || ['faster', 'slower'].includes(sb.lastAction)) this._completeStep('spd');
-                if (['step', 'backstep', 'replay', 'loop', 'play'].includes(sb.lastAction)) this._completeStep('step');
-            } else if (lvl.id === 'panels-ui') {
-                if (sb.lastAction === 'fullscreen') this._completeStep('p-fs');
-                if (['captions', 'scale'].includes(sb.lastAction)) this._completeStep('p-vis');
-                if (['suggestions', 'descriptions'].includes(sb.lastAction) || String(sb.lastAction || '').startsWith('panel:') || String(sb.lastAction || '').startsWith('sugg:') || String(sb.lastAction || '').startsWith('desc:') || sb.caption !== prevCaption) this._completeStep('p-side');
-            } else if (lvl.id === 'main-hand-control') {
-                if (['field:Left Hand', 'field:Right Hand', 'field:Both Hands'].includes(sb.lastAction)) this._completeStep('mh-sel');
-                if (sb.caption !== prevCaption && /\b(?:remove|delete|cut|drop)\s+(?:the\s+)?(?:left|right)\s+hand\b/i.test(cleanLower)) this._completeStep('mh-rem');
-                if (sb.caption !== prevCaption && /\b(?:add\s+(?:the\s+)?(?:left|right|both)\s+hands?|^(?:left|right)\s+hand\s+)/i.test(cleanLower)) this._completeStep('mh-add');
-                if (sb.lastAction === 'swap-hands') this._completeStep('mh-swap');
-            } else if (lvl.id === 'main-partial-update') {
-                if (sb.caption !== prevCaption && /\bshorten\b/i.test(cleanLower)) this._completeStep('mp-short');
-                if (sb.caption !== prevCaption && /\b(?:replace|change|fix)\b/i.test(cleanLower)) this._completeStep('mp-rep');
-                if (sb.didSelect || (sb.caption !== prevCaption && /\b(?:remove|delete|cut|drop)\b/i.test(cleanLower)) || sb.didCursorJump) this._completeStep('mp-sel');
-                if ((sb.mode === 'DICTATE' && /^(?:update|edit|rewrite)\s+(?:the\s+)?(?:left|right|both)/i.test(cleanLower)) ||
-                    (prevMode === 'DICTATE' && sb.caption !== prevCaption) ||
-                    (prevMode === 'COMMAND' && /^(?:update|edit|rewrite)\s+(?:the\s+)?(?:left|right|both)\s+.+/i.test(cleanLower) && sb.caption !== prevCaption)) {
-                    this._completeStep('mp-full');
-                }
-            } else if (lvl.id === 'main-specific-pos') {
-                if (sb.didCursorJump && /\b(?:left|right|both)\s+hands?\b/i.test(cleanLower) && !/\b(?:before|after)\b/i.test(cleanLower)) this._completeStep('pos-hand');
-                if (sb.didCursorJump && /\b(?:before|after|next\s+word|previous\s+word|prev\s+word|go\s+to\s+start|go\s+to\s+end)\b/i.test(cleanLower)) this._completeStep('pos-word');
-                if (sb.didRelInsert) this._completeStep('pos-ins');
-            } else if (lvl.id === 'replace-ops') {
-                if (sb.didReplaceSingle) this._completeStep('r-one');
-                if (sb.didReplaceAll) this._completeStep('r-all');
-                if (sb.didReplaceRange) this._completeStep('r-rng');
-            } else if (lvl.id === 'delete-undo') {
-                if (sb.didDelete) this._completeStep('d-cut');
-                if (sb.didClear) this._completeStep('d-clr');
-                if (sb.didUndo) this._completeStep('d-undo');
-            } else if (lvl.id === 'select-cycle') {
-                if (sb.didSelect) this._completeStep('s-sel');
-                if (sb.didSelect && (sb.didDelete || sb.caption !== prevCaption)) this._completeStep('s-act');
-            } else if (lvl.id === 'dictate-append') {
-                if (sb.caption !== prevCaption && sb.lastAction === 'dictated') this._completeStep('did-append');
-                if (sb.enteredDictate && (sb.exitedDictate || sb.mode === 'COMMAND')) this._completeStep('did-mode');
-            } else if (lvl.id === 'errors-metadata') {
-                if (sb.caption !== prevCaption && /remain idle|cannot be identified/i.test(sb.caption)) this._completeStep('e-tpl');
-                if (sb.lastAction === 'scene' || (String(sb.lastAction || '').startsWith('field:') && sb.lastAction !== 'field:multiple')) this._completeStep('e-meta');
-                if (sb.nativeErrorOpened || sb.multipleActions || sb.mode === 'AWAITING_ERROR') this._completeStep('e-adv');
-            } else if (lvl.id === 'workflow-boss') {
-                if (['next-flagged', 'previous-flagged'].includes(sb.lastAction)) this._completeStep('b-mark');
-                if (sb.lastAction === 'confirm' || sb.lastAction === 'cancel-confirm' || sb.draftSaved) this._completeStep('b-conf');
-                if (sb.taskSubmitted) this._completeStep('b-sub');
-            }
-
-            this._render();
-        }
-
-        _completeStep(stepId) {
-            const lvl = TUTORIAL_LEVELS[this.levelIndex];
-            if (!lvl) return;
-            this.stepDone.add(stepId);
-            const allCleared = lvl.steps.every(s => this.stepDone.has(s.id));
-            if (allCleared && !this.completedLevels.has(lvl.id)) {
-                this.completedLevels.add(lvl.id);
-                this.xp += lvl.xp;
-                this.streak++;
-                this.sandbox.lastStatus = `🎉 Quest Cleared! +${lvl.xp} XP — say "Next quest" or click Next →`;
-                this.sandbox.lastStatusKind = 'success';
-                if (this.completedLevels.size === TUTORIAL_LEVELS.length) {
-                    setTutorialCompletedRev(TUTORIAL_REVISION);
-                }
-            }
-        }
-
-        _onKey(event) {
-            if (!this.active) return;
-            const chord = shortcutKey(event);
-            const action = shortcutAction(chord, false);
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                if (!event.repeat) this.close({ markDone: false });
-                return;
-            }
-            if (isVoiceHoldAction(action)) {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                if (!event.repeat) {
-                    voiceController.startPushToTalk('key', {
-                        code: event.code, key: event.key, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey
-                    }, { directInsert: action === 'voice-dictate' });
-                    this.onMicStateChange();
-                }
-                return;
-            }
-            const lvl = TUTORIAL_LEVELS[this.levelIndex];
-            if (!this.finished && lvl?.id === 'workspace-keys' && !event.repeat &&
-                [' ', 'e', 'E', 'f', 'F', 'j', 'J', '=', '-', 'ArrowRight', 'ArrowLeft'].includes(event.key)) {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                this._handlePracticeKey(event.key === ' ' ? 'Space' : event.key.toUpperCase());
-                return;
-            }
-            if (!event.target.closest?.('input, textarea')) {
-                event.stopImmediatePropagation();
-            }
-        }
-
-        _positionSpotlight() {
-            if (!this.active || !this.spotlightEl) return;
-            const lvl = this.finished ? null : TUTORIAL_LEVELS[this.levelIndex];
-            const ui = this.annotator?.ui;
-            const target = lvl?.spotlight && ui ? ui.querySelector(lvl.spotlight) : null;
-            if (!target || !target.isConnected) {
-                this.spotlightEl.hidden = true;
-                return;
-            }
-            if (ui && ui.dataset.laToolbar === 'idle') ui.dataset.laToolbar = 'awake';
-            const rect = target.getBoundingClientRect();
-            if (!rect.width || !rect.height) {
-                this.spotlightEl.hidden = true;
-                return;
-            }
-            const pad = 5;
-            this.spotlightEl.hidden = false;
-            this.spotlightEl.style.top = `${Math.max(2, rect.top - pad)}px`;
-            this.spotlightEl.style.left = `${Math.max(2, rect.left - pad)}px`;
-            this.spotlightEl.style.width = `${rect.width + pad * 2}px`;
-            this.spotlightEl.style.height = `${rect.height + pad * 2}px`;
-            setText(this.spotlightEl.querySelector('.la-tut-spotlight-tag'), lvl.spotlightLabel || 'Look here');
-        }
-
-        _renderCaptionHTML(text, selection) {
-            const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            if (!text) return '<em style="color:#64748b">(empty caption)</em>';
-            if (!selection) return esc(text);
-            const s = Math.max(0, Math.min(text.length, selection.start));
-            const e = Math.max(s, Math.min(text.length, selection.end));
-            if (s === e) {
-                return `${esc(text.slice(0, s))}<span class="la-tut-caret"></span>${esc(text.slice(s))}`;
-            }
-            return `${esc(text.slice(0, s))}<mark class="la-tut-sel">${esc(text.slice(s, e))}</mark>${esc(text.slice(e))}`;
-        }
-
-        _renderVisualStage(lvl, sb) {
-            if (!lvl.visualMode) return '';
-            const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            if (lvl.visualMode === 'player' || lvl.visualMode === 'panels' || lvl.visualMode === 'rework') {
-                const segs = [1, 2, 3, 4, 5].map(n => {
-                    const isCur = sb.clipNumber === n;
-                    const isFlag = lvl.visualMode === 'rework' && sb.flaggedClips.includes(n);
-                    const isDone = sb.confirmedClips.has(n);
-                    return `<div class="la-tut-seg" data-current="${isCur}" data-flagged="${isFlag}" data-done="${isDone}">Clip ${n}${isFlag ? ' ⚑' : isDone ? ' ✓' : ''}</div>`;
-                }).join('');
-                return `
-                    <div class="la-tut-stage" data-fs="${sb.fullscreen}">
-                        <div class="la-tut-stage-top">
-                            <span>${sb.playing ? '▶ Playing' : '⏸ Paused'} · Clip ${sb.clipNumber}/5 · ${sb.mediaTime.toFixed(2)}s</span>
-                            <span>Loop: <strong>${sb.loop ? 'ON' : 'OFF'}</strong> · Speed: <strong>${sb.speed}×</strong> · FS: <strong>${sb.fullscreen ? 'ON' : 'OFF'}</strong>${sb.draftSaved ? ' · 💾 Saved' : ''}${sb.taskSubmitted ? ' · 🚀 Submitted' : ''}</span>
-                        </div>
-                        <div class="la-tut-stage-screen">
-                            <div class="la-tut-stage-panels">
-                                <span class="la-tut-panel-chip" data-open="${sb.suggestionsOpen}">💡 Suggestions: ${sb.suggestionsOpen ? 'OPEN' : 'Off'}</span>
-                                <span class="la-tut-panel-chip" data-open="${sb.descriptionsOpen}">📋 Descriptions: ${sb.descriptionsOpen ? 'OPEN' : 'Off'}</span>
-                                <span class="la-tut-panel-chip" data-open="${sb.commandsOpen}">📖 Voice Cmds: ${sb.commandsOpen ? 'OPEN' : 'Off'}</span>
-                                ${sb.nativeErrorOpened ? '<span class="la-tut-panel-chip" data-open="true">⚠️ Native Error Dialog OPEN</span>' : ''}
-                            </div>
-                            <div class="la-tut-stage-caption" data-hidden="${!sb.captionVisible}">${sb.captionVisible ? esc(sb.caption || '(empty)') : 'Captions Hidden (press C or say "Show captions")'}</div>
-                        </div>
-                        <div class="la-tut-scale" data-hidden="${!sb.scaleVisible}">${segs}</div>
-                    </div>
-                `;
-            }
-            if (lvl.visualMode === 'fields') {
-                const hands = ['Left Hand', 'Right Hand', 'Both Hands'].map(h =>
-                    `<span class="la-tut-panel-chip" data-open="${sb.handField === h}">${h}</span>`
-                ).join('');
-                const moves = ['Small', 'Large'].map(m =>
-                    `<span class="la-tut-panel-chip" data-open="${sb.motionField === m}">${m}</span>`
-                ).join('');
-                return `
-                    <div class="la-tut-stage">
-                        <div class="la-tut-stage-top"><span>Live Mock Clip Action Rail</span><span>${sb.nativeErrorOpened ? '⚠️ Native Return Modal Triggered!' : 'Native Controls Sync Live'}</span></div>
-                        <div class="la-tut-stage-panels">
-                            ${hands}
-                            ${moves}
-                            <span class="la-tut-panel-chip" data-open="${sb.multipleActions}">Multiple Actions: ${sb.multipleActions ? 'ON' : 'Off'}</span>
-                            <span class="la-tut-panel-chip" data-open="${Boolean(sb.scene)}">Scene: ${sb.scene ? esc(sb.scene) : '(empty)'}</span>
-                        </div>
-                    </div>
-                `;
-            }
-            return '';
-        }
-
-        _render() {
-            if (!this.root) return;
-            const totalXp = TUTORIAL_LEVELS.reduce((acc, l) => acc + l.xp, 0);
-            const pct = Math.round((this.xp / totalXp) * 100);
-            const lvl = TUTORIAL_LEVELS[this.levelIndex];
-            const sb = this.sandbox;
-            const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-            setText(
-                this.root.querySelector('.la-tut-level-pill'),
-                this.finished ? '🏆 TRAINING COMPLETE' : `🎮 LEVEL ${this.levelIndex + 1} / ${TUTORIAL_LEVELS.length}`
-            );
-            const corePill = this.root.querySelector('.la-tut-core-pill');
-            if (corePill) corePill.hidden = this.finished || !lvl.core;
-
-            this.root.querySelector('.la-tut-xp-fill').style.width = `${pct}%`;
-            setText(this.root.querySelector('.la-tut-xp-label'), `⭐ ${this.xp} / ${totalXp} XP`);
-            const streakEl = this.root.querySelector('.la-tut-streak');
-            streakEl.hidden = this.streak < 2;
-            if (this.streak >= 2) setText(streakEl, `🔥 ${this.streak}x Streak`);
-
-            const mapEl = this.root.querySelector('.la-tut-map');
-            mapEl.innerHTML = TUTORIAL_LEVELS.map((item, idx) => {
-                const done = this.completedLevels.has(item.id);
-                const state = !this.finished && idx === this.levelIndex ? 'active' : done ? 'done' : 'todo';
-                return `<button type="button" class="la-tut-node" data-tut-jump="${idx}" data-state="${state}" data-core="${Boolean(item.core)}" title="${esc(item.title)}">${done ? '✓' : (item.core ? '★' : idx + 1)}</button>`;
-            }).join('');
-
-            const body = this.root.querySelector('.la-tut-body');
-            const prevBtn = this.root.querySelector('[data-tut-prev]');
-            const nextBtn = this.root.querySelector('[data-tut-next]');
-            const skipBtn = this.root.querySelector('[data-tut-skip]');
-
-            if (this.finished) {
-                prevBtn.disabled = false;
-                skipBtn.hidden = true;
-                setText(nextBtn, '🚀 Start Annotating');
-                body.innerHTML = `
-                    <div class="la-tut-trophy">
-                        <div class="la-tut-trophy-emoji">🏆</div>
-                        <h3>Certified Labour Voice Annotation Pilot!</h3>
-                        <p>You cleared <strong>${this.completedLevels.size} / ${TUTORIAL_LEVELS.length}</strong> quests and earned <strong>${this.xp} / ${totalXp} XP</strong>.</p>
-                        <p style="margin-top:6px;font-size:12px;color:#94a3b8;">Tutorial Mode is now turned <strong>OFF</strong> on this PC and will stay off until a future version bumps the tutorial. Replay anytime via <strong>🎮 Tutorial</strong> or by saying <code>start tutorial</code>.</p>
-                        <div style="margin-top:12px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
-                            <button type="button" class="la-tut-btn" data-tut-replay>↺ Replay All 14 Quests</button>
-                            <button type="button" class="la-tut-btn la-tut-btn-primary" data-tut-finish>🚀 Start Working</button>
-                        </div>
-                    </div>
-                    <div class="la-tut-cards">
-                        <div class="la-tut-mini"><code>select / remove / add left hand</code><div>Select button · delete line &amp; switch hand · add above Right hand</div></div>
-                        <div class="la-tut-mini"><code>shorten left / right / both · update left</code><div>Strip redundant "the left/right hand" or rewrite that hand body</div></div>
-                        <div class="la-tut-mini"><code>in left hand replace X with Y</code><div>Partial update or <code>select [word] on left hand</code> without touching Right hand</div></div>
-                        <div class="la-tut-mini"><code>go to / start of left hand · before [Y]</code><div>Jump cursor to exact position or <code>insert [X] before [Y]</code></div></div>
-                        <div class="la-tut-mini"><code>cut / remove from A to B · undo</code><div>Clean range cut + <code>clear caption</code> + 25-step <code>undo</code></div></div>
-                        <div class="la-tut-mini"><code>Hold &#96; / V · error … · confirm / submit</code><div>PTT or Auto (persists on Submit) · error templates · <code>Cmds</code></div></div>
-                    </div>
-                `;
-                this._positionSpotlight();
-                return;
-            }
-
-            skipBtn.hidden = false;
-            prevBtn.disabled = this.levelIndex === 0;
-            const cleared = this.completedLevels.has(lvl.id);
-            setText(nextBtn, this.levelIndex === TUTORIAL_LEVELS.length - 1 ? 'Finish & Claim Trophy 🏆' : (cleared ? 'Next Quest →' : 'Next →'));
-
-            const cardsHtml = lvl.cards.map((card, idx) => {
-                const tried = this.triedCards.has(`${lvl.id}:${idx}`);
-                return `
-                    <div class="la-tut-mini" data-tried="${tried}">
-                        <div class="la-tut-mini-top">
-                            <code>${esc(card.cmd)}</code>
-                            <button type="button" class="la-tut-try-chip" data-tut-card-try="${idx}">${tried ? '✓ Tried' : '▶ Try'}</button>
-                        </div>
-                        <div>${esc(card.desc)}</div>
-                    </div>
-                `;
-            }).join('');
-
-            const stepsHtml = lvl.steps.map(st => {
-                const done = this.stepDone.has(st.id) || cleared;
-                return `<div class="la-tut-step" data-done="${done}"><span>${done ? '✅' : '⬜'}</span><span>${esc(st.label)}</span></div>`;
-            }).join('');
-
-            const maxDb = voiceController.volumeGuard.maxDb;
-            const limitPct = maxDb === null ? 80 : Math.max(0, Math.min(100, ((maxDb + 60) / 60) * 100));
-            const meterHtml = (lvl.showMeter || lvl.allowMic) ? `
-                <div class="la-tut-meter-row" ${lvl.showMeter ? '' : 'style="padding:5px 9px;"'}>
-                    <span style="font-size:11.5px;color:#cbd5e1;font-weight:700;">🎚 Live Mic dB:</span>
-                    <div class="la-tut-meter-track">
-                        <div class="la-tut-meter-fill"></div>
-                        <div class="la-tut-meter-limit" style="left:${limitPct.toFixed(1)}%" ${maxDb === null ? 'hidden' : ''}></div>
-                    </div>
-                    <span class="la-tut-meter-readout">${maxDb === null ? 'Limit Off' : `Max ${maxDb} dB`}</span>
-                </div>
-            ` : '';
-
-            const diffHtml = (sb.prevCaption !== null && sb.prevCaption !== sb.caption) ? `
-                <div class="la-tut-diff"><strong>Changed:</strong> <del>${esc(sb.prevCaption || '(empty)')}</del> → <ins>${esc(sb.caption || '(empty)')}</ins></div>
-            ` : '';
-
-            body.innerHTML = `
-                <div class="la-tut-hero">
-                    <div class="la-tut-icon">${lvl.icon}</div>
-                    <div>
-                        <h2>${esc(lvl.title)}</h2>
-                        <p>${esc(lvl.desc)}</p>
-                    </div>
-                </div>
-                <div class="la-tut-cards">${cardsHtml}</div>
-                <div class="la-tut-arena">
-                    <div class="la-tut-arena-bar">
-                        <div class="la-tut-arena-badges">
-                            <span class="la-tut-badge" data-mode="${sb.mode}">Mode: ${sb.mode}</span>
-                            <span class="la-tut-badge" data-active="true">Clip ${sb.clipNumber}${sb.confirmedClips.has(sb.clipNumber) ? ' ✓ Confirmed' : ''}</span>
-                            <span class="la-tut-badge">${esc(sb.handField)}</span>
-                            <span class="la-tut-badge">${esc(sb.motionField)}</span>
-                            ${sb.speed !== 1 ? `<span class="la-tut-badge">${sb.speed}×</span>` : ''}
-                            ${sb.scene ? `<span class="la-tut-badge">Scene: ${esc(sb.scene)}</span>` : ''}
-                        </div>
-                        <button type="button" class="la-tut-btn" data-tut-reset style="min-height:24px;padding:2px 8px;font-size:11px;">↺ Reset Sandbox</button>
-                    </div>
-                    ${this._renderVisualStage(lvl, sb)}
-                    <div class="la-tut-caption-box" data-flash="${sb.flashOk ? 'ok' : ''}">${this._renderCaptionHTML(sb.caption, sb.selection)}</div>
-                    ${diffHtml}
-                    ${meterHtml}
-                    <div class="la-tut-quest" data-cleared="${cleared}">
-                        <div class="la-tut-quest-title">${cleared ? `✅ QUEST CLEARED (+${lvl.xp} XP)` : `🎯 ${esc(lvl.questTitle)}`}</div>
-                        <div class="la-tut-steps">${stepsHtml}</div>
-                        <div class="la-tut-actions">
-                            ${lvl.allowMic ? `<button type="button" class="la-tut-btn la-tut-btn-mic" data-tut-mic ${voiceController.supported ? '' : 'disabled'}>🎙 Hold to Speak (or hold &#96;)</button>` : ''}
-                            <span style="font-size:11px;color:#94a3b8;">Tip: click <strong>▶ Try</strong> on any card above to watch it live, or say <code>"next quest"</code> to advance!</span>
-                        </div>
-                        <div class="la-tut-feedback" data-kind="${sb.lastStatusKind}">${esc(sb.lastStatus)}</div>
-                    </div>
-                </div>
-            `;
-            this.onMicStateChange();
-            this._positionSpotlight();
-        }
+        }));
     }
-
-    const tutorialManager = new TutorialManager();
-
+    document.addEventListener('labour:practice-ready', offerPracticeHost);
+    offerPracticeHost();
 
     class Annotator {
         constructor(root, frame, video, identity) {
@@ -9389,7 +7971,6 @@
                     <button type="button" data-action="voice-dictate" aria-pressed="false" title="Direct insert / dictate — hold button or press &amp; hold PageDown to insert at cursor or replace selection">🎙 Insert</button>
                     <button type="button" data-action="voice" aria-pressed="false" title="Toggle continuous voice (V / Alt+V)">Auto</button>
                     <button type="button" data-action="voice-help" aria-expanded="false" title="View all voice commands">Cmds</button>
-                    <button type="button" data-action="tutorial" title="Launch interactive game tutorial">🎮 Tutorial</button>
                     <button type="button" data-action="suggestions" aria-expanded="false" aria-controls="la-typing-suggestions">Suggestions</button>
                     <button type="button" data-action="help" aria-expanded="false" aria-label="Keyboard shortcuts">?</button>
                     <button type="button" data-action="fullscreen" aria-pressed="false" title="Fullscreen (F)">Fullscreen</button>
@@ -9436,18 +8017,19 @@
                 <p class="la-status" role="status"></p>
             `;
             this.ui = ui;
+            practice?.addLauncher(ui.querySelector('.la-toolbar'));
             ui.dataset.overlayVersion = '1.0.12';
             this.progress = ui.querySelector('.la-progress');
             this.coverageView = ui.querySelector('.la-coverage');
             this.batchView = ui.querySelector('.la-batch-progress');
             this.caption = ui.querySelector('.la-caption');
             this.clipScale = ui.querySelector('.la-clip-scale');
-            this.clipScale.addEventListener('pointerdown', e => e.stopPropagation(), {signal: this.events.signal});
+            this.clipScale.addEventListener('pointerdown', e => e.stopPropagation(), { signal: this.events.signal });
             this.clipScale.addEventListener('click', e => {
                 e.stopPropagation();
                 const button = e.target.closest('button[data-clip-number]');
                 if (button) { this.select(Number(button.dataset.clipNumber)); button.blur(); }
-            }, {signal: this.events.signal});
+            }, { signal: this.events.signal });
             this.editorView = ui.querySelector('.la-editor');
             this.overlayInput = this.editorView.querySelector('textarea');
             this.typingAssist = ui.querySelector('.la-typing-assist');
@@ -9462,7 +8044,7 @@
             this.typingItems = [];
             this.typingSignature = '';
             this.typingRebuildTimer = null;
-            this.typingCaret = [0,0];
+            this.typingCaret = [0, 0];
             this.panel = ui.querySelector('.la-action-rail .la-panel');
             this.helpPanel = ui.querySelector('.la-help');
             this.voiceHelpPanel = ui.querySelector('.la-voice-help');
@@ -9486,8 +8068,8 @@
             };
             const marginObserver = new ResizeObserver(measureMargins);
             marginObserver.observe(this.frame); marginObserver.observe(this.video);
-            this.video.addEventListener('loadedmetadata', measureMargins, {signal: this.events.signal});
-            this.events.signal.addEventListener('abort', () => marginObserver.disconnect(), {once:true});
+            this.video.addEventListener('loadedmetadata', measureMargins, { signal: this.events.signal });
+            this.events.signal.addEventListener('abort', () => marginObserver.disconnect(), { once: true });
             measureMargins();
             this.daily = ui.querySelector('.la-daily');
             this.dailyInput = this.daily.querySelector('input');
@@ -9502,10 +8084,10 @@
             });
             this.daily.querySelector('.la-ledger-export').addEventListener('click', downloadLedger);
             this.daily.querySelector('.la-sync-token').addEventListener('click', () => {
-                const name=storedName(); if(!name) { alert('Save your exact registered name first'); return; }
-                const token=prompt('Enter your personal sync token for '+name); if(token===null) return;
-                if(token.trim().length<24) { alert('Invalid token length'); return; }
-                GM_setValue('labour.sync.token.'+name,token.trim()); syncReset(); syncRun(true); refreshClipEdits(this); this.renderDaily();
+                const name = storedName(); if (!name) { alert('Save your exact registered name first'); return; }
+                const token = prompt('Enter your personal sync token for ' + name); if (token === null) return;
+                if (token.trim().length < 24) { alert('Invalid token length'); return; }
+                GM_setValue('labour.sync.token.' + name, token.trim()); syncReset(); syncRun(true); refreshClipEdits(this); this.renderDaily();
             });
             this.daily.querySelector('.la-sync-now').addEventListener('click', () => { syncReset(); syncRun(true); refreshClipEdits(this); });
             this.daily.querySelector('.la-sync-kind').addEventListener('click', () => {
@@ -9537,7 +8119,6 @@
                     event.stopPropagation();
                     if (event.target.closest('[data-close]')) this.showPanel(null);
                     else if (event.target.closest('[data-open-shortcuts]')) this.showPanel('help');
-                    else if (event.target.closest('[data-open-tutorial]')) { this.showPanel(null); tutorialManager.open(this, { startAt: 0 }); }
                     else if (event.target.closest('[data-local-save]')) {
                         const input = this.voiceHelpPanel.querySelector('[data-local-user]');
                         try {
@@ -9569,7 +8150,7 @@
                 if (holdBtn && event.button === 0 && !holdBtn.disabled) {
                     event.preventDefault();
                     event.stopPropagation();
-                    try { holdBtn.setPointerCapture(event.pointerId); } catch {}
+                    try { holdBtn.setPointerCapture(event.pointerId); } catch { }
                     voiceController.startPushToTalk('button', null, { directInsert: holdBtn.dataset.action === 'voice-dictate' });
                     return;
                 }
@@ -9593,54 +8174,54 @@
                 if (event.target.matches('.la-scene input')) this.scene()?.dispatchEvent(new Event('change', { bubbles: true }));
             });
             const rememberCaret = () => {
-                if (this.editor && document.activeElement===this.overlayInput) {
-                    this.typingCaret=[this.overlayInput.selectionStart,this.overlayInput.selectionEnd];
+                if (this.editor && document.activeElement === this.overlayInput) {
+                    this.typingCaret = [this.overlayInput.selectionStart, this.overlayInput.selectionEnd];
                     voiceController.noteCaretFromElement(this.overlayInput);
                 }
             };
             on(this.typingAssist, 'pointerdown', event => {
                 event.stopPropagation();
                 if (event.target.closest('button,[role="option"]')) {
-                    rememberCaret();event.preventDefault();
+                    rememberCaret(); event.preventDefault();
                 }
             });
             on(this.typingAssist, 'click', event => {
-                if(!this.typingExpanded)return;
+                if (!this.typingExpanded) return;
                 event.stopPropagation();
-                const b=event.target.closest('button,[role="option"]');
-                if(!b)return;
-                if(b.matches('.la-typing-close'))this.setTypingPanel(false);
-                else if(b.dataset.chipCategory){this.setTypingCategory(b.dataset.chipCategory);this.typingList.focus({preventScroll:true});}
-                else if(b.dataset.chipText!==undefined){
-                    this.selectTypingItem(Number(b.dataset.chipIndex),false);
+                const b = event.target.closest('button,[role="option"]');
+                if (!b) return;
+                if (b.matches('.la-typing-close')) this.setTypingPanel(false);
+                else if (b.dataset.chipCategory) { this.setTypingCategory(b.dataset.chipCategory); this.typingList.focus({ preventScroll: true }); }
+                else if (b.dataset.chipText !== undefined) {
+                    this.selectTypingItem(Number(b.dataset.chipIndex), false);
                     this.insertSelectedSuggestion();
                 }
             });
             // The left rail can display history OR suggestions, never both.
-            on(ui,'labour:sidepanel',event=>{
-                if(event.detail?.panel==='descriptions' && this.typingExpanded)this.setTypingPanel(false,{restoreFocus:false});
+            on(ui, 'labour:sidepanel', event => {
+                if (event.detail?.panel === 'descriptions' && this.typingExpanded) this.setTypingPanel(false, { restoreFocus: false });
             });
-            on(ui,'labour:goto-clip',event=>{
-                const n=Number(event.detail?.number);
-                if(Number.isInteger(n) && this.clips.some(c=>c.number===n))this.select(n,{reveal:true});
+            on(ui, 'labour:goto-clip', event => {
+                const n = Number(event.detail?.number);
+                if (Number.isInteger(n) && this.clips.some(c => c.number === n)) this.select(n, { reveal: true });
             });
-            for(const event of ['select','click','keyup','pointerup']) on(this.overlayInput,event,()=>{
+            for (const event of ['select', 'click', 'keyup', 'pointerup']) on(this.overlayInput, event, () => {
                 rememberCaret();
-                if(this.editor && !this.composing) this.renderTypingAssist();
+                if (this.editor && !this.composing) this.renderTypingAssist();
             });
             on(this.overlayInput, 'compositionstart', () => { this.composing = true; });
             on(this.overlayInput, 'compositionend', () => {
                 this.composing = false;
                 this.writeCaption(); rememberCaret(); this.renderTypingAssist();
             });
-            on(this.overlayInput, 'beforeinput', event => voiceController.manualLearningEvent(this,this.overlayInput,event,'before'));
+            on(this.overlayInput, 'beforeinput', event => voiceController.manualLearningEvent(this, this.overlayInput, event, 'before'));
             on(this.overlayInput, 'input', event => {
                 if (!this.composing) {
-                    voiceController.manualLearningEvent(this,this.overlayInput,event,'input');
+                    voiceController.manualLearningEvent(this, this.overlayInput, event, 'input');
                     this.writeCaption(); rememberCaret(); this.renderTypingAssist();
                 }
             });
-            on(this.overlayInput, 'blur', event => voiceController.manualLearningEvent(this,this.overlayInput,event,'blur'));
+            on(this.overlayInput, 'blur', event => voiceController.manualLearningEvent(this, this.overlayInput, event, 'blur'));
             on(this.root, 'focusin', event => {
                 if (event.target.matches?.('textarea') && event.target.closest(CARD)) {
                     coverageState(this, readClips(this.root));
@@ -9655,14 +8236,14 @@
                 }, { capture: true });
             }
             on(this.root, 'beforeinput', event => {
-                if(event.target.matches?.('textarea')&&event.target.closest(CARD))voiceController.manualLearningEvent(this,event.target,event,'before');
-            }, {capture:true});
+                if (event.target.matches?.('textarea') && event.target.closest(CARD)) voiceController.manualLearningEvent(this, event.target, event, 'before');
+            }, { capture: true });
             on(this.root, 'focusout', event => {
-                if(event.target.matches?.('textarea')&&event.target.closest(CARD))voiceController.manualLearningEvent(this,event.target,event,'blur');
+                if (event.target.matches?.('textarea') && event.target.closest(CARD)) voiceController.manualLearningEvent(this, event.target, event, 'blur');
             });
             on(this.root, 'input', event => {
                 if (event.target.matches?.('textarea') && event.target.closest(CARD)) {
-                    voiceController.manualLearningEvent(this,event.target,event,'input');
+                    voiceController.manualLearningEvent(this, event.target, event, 'input');
                     const rows = coverageState(this, readClips(this.root), false);
                     stageClipEdits(this, rows);
                     renderCoverage(this, rows);
@@ -9714,7 +8295,6 @@
             this.dailyTimer = setInterval(() => this.renderDaily(), 15000);
             this.renderFullscreen();
             voiceController.attach(this);
-            tutorialManager.maybeAutoStart(this);
 
             on(this.video, 'loadstart', () => this.onMediaChange());
             on(this.video, 'emptied', () => this.onMediaChange());
@@ -9724,7 +8304,7 @@
                     this.tryDeferredSelection();
                     this.updateBounds();
                     this.schedulePlayback();
-                    if (event==='loadedmetadata'||event==='durationchange') scheduleSync();
+                    if (event === 'loadedmetadata' || event === 'durationchange') scheduleSync();
                 });
             }
             // Capture the media clock before LABOUR's target listeners can pause
@@ -9878,25 +8458,25 @@
         }
 
         renderAuditNav() {
-            const nav=this.ui.querySelector('.la-audit-nav');
-            const flagged=this.clips.filter(c=>c.auditorWrong);
-            const index=flagged.findIndex(c=>c.number===this.active);
-            nav.hidden=flagged.length===0;
-            setText(nav.querySelector('.la-audit-count'),flagged.length ?
-                (index>=0?'⚑ Marked wrong '+(index+1)+'/'+flagged.length:'⚑ '+flagged.length+' marked wrong'):'');
-            this.ui.dataset.auditorWrong=String(index>=0);
-            const signature=JSON.stringify(flagged.map(c=>c.number));
-            if(signature!==this.auditSignature){
-                this.auditSignature=signature;
+            const nav = this.ui.querySelector('.la-audit-nav');
+            const flagged = this.clips.filter(c => c.auditorWrong);
+            const index = flagged.findIndex(c => c.number === this.active);
+            nav.hidden = flagged.length === 0;
+            setText(nav.querySelector('.la-audit-count'), flagged.length ?
+                (index >= 0 ? '⚑ Marked wrong ' + (index + 1) + '/' + flagged.length : '⚑ ' + flagged.length + ' marked wrong') : '');
+            this.ui.dataset.auditorWrong = String(index >= 0);
+            const signature = JSON.stringify(flagged.map(c => c.number));
+            if (signature !== this.auditSignature) {
+                this.auditSignature = signature;
                 this.ui.dispatchEvent(new CustomEvent('labour:audit-changed'));
             }
         }
 
         navigateFlagged(direction) {
-            const target=flaggedClipTarget(this.clips,this.active,direction);
-            if(!target){this.message('No auditor-marked clips in this task.');return;}
-            if(target.number===this.active){this.message('This is the only auditor-marked clip.');return;}
-            this.select(target.number,{reveal:true});
+            const target = flaggedClipTarget(this.clips, this.active, direction);
+            if (!target) { this.message('No auditor-marked clips in this task.'); return; }
+            if (target.number === this.active) { this.message('This is the only auditor-marked clip.'); return; }
+            this.select(target.number, { reveal: true });
         }
 
         renderClipScale() {
@@ -9910,50 +8490,50 @@
             }
             if (this.clipScale.hidden) return;
             const timeline = this.timeline;
-            const segments = this.clips.map(c => ({c, pos: segmentPosition(c, timeline)})).filter(x => x.pos);
+            const segments = this.clips.map(c => ({ c, pos: segmentPosition(c, timeline) })).filter(x => x.pos);
             if (!timeline || !segments.length) {
                 this.clipScaleSignature = '';
                 if (this.clipScale.textContent !== 'Waiting for native timeline…') this.clipScale.textContent = 'Waiting for native timeline…';
                 return;
             }
             const extent = Math.max(timeline.unit === '%' ? 100 : timeline.track.scrollWidth,
-                ...segments.map(({pos}) => pos.left + pos.width));
+                ...segments.map(({ pos }) => pos.left + pos.width));
             const duration = extent * timeline.secondsPerUnit;
-            const ticks = [...timeline.track.querySelectorAll('.ruler-tick')].map(t => ({p: timelinePosition(t.style.left), label: t.textContent.trim()}))
+            const ticks = [...timeline.track.querySelectorAll('.ruler-tick')].map(t => ({ p: timelinePosition(t.style.left), label: t.textContent.trim() }))
                 .filter(t => t.p?.unit === timeline.unit && t.p.value >= 0 && t.p.value <= extent);
             const edited = new Map(coverageState(this, this.clips, false).map(row => [row.clip_number, row.modified]));
             const stateFor = c => scaleClipState(c, this.checked, edited.get(c.number));
-            const signature = JSON.stringify([extent, duration, timeline.labelOrigin, ticks, segments.map(({c,pos}) => [c.number,pos.left,pos.width,stateFor(c),c.number === this.active,Boolean(c.auditorWrong)])]);
+            const signature = JSON.stringify([extent, duration, timeline.labelOrigin, ticks, segments.map(({ c, pos }) => [c.number, pos.left, pos.width, stateFor(c), c.number === this.active, Boolean(c.auditorWrong)])]);
             if (this.clipScaleSignature === signature) return;
             this.clipScaleSignature = signature;
             const track = document.createElement('div'); track.className = 'la-scale-track';
             const ruler = document.createElement('div'); ruler.className = 'la-scale-ruler';
             const lane = document.createElement('div'); lane.className = 'la-scale-lane';
-            const format = seconds => { const n = Math.max(0, Math.floor(seconds)); return `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`; };
-            for (const {p,label} of ticks) {
+            const format = seconds => { const n = Math.max(0, Math.floor(seconds)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+            for (const { p, label } of ticks) {
                 const tick = document.createElement('span'); tick.className = 'la-scale-tick';
-                tick.style.left = `${100*p.value/extent}%`; tick.textContent = label;
+                tick.style.left = `${100 * p.value / extent}%`; tick.textContent = label;
                 ruler.append(tick);
             }
-            for (const {c,pos} of segments) {
+            for (const { c, pos } of segments) {
                 const b = document.createElement('button'); b.type = 'button'; b.dataset.clipNumber = String(c.number);
-                b.style.left = `${100*pos.left/extent}%`; b.style.width = `${100*pos.width/extent}%`;
+                b.style.left = `${100 * pos.left / extent}%`; b.style.width = `${100 * pos.width / extent}%`;
                 b.dataset.state = stateFor(c);
-                if(c.auditorWrong)b.dataset.auditorWrong='true';
+                if (c.auditorWrong) b.dataset.auditorWrong = 'true';
                 b.setAttribute('aria-current', String(c.number === this.active));
-                const start = timeline.labelOrigin + pos.left*timeline.secondsPerUnit;
-                const end = start + pos.width*timeline.secondsPerUnit;
-                b.title = `Clip ${c.number} · ${format(start)}–${format(end)} · ${b.dataset.state}${c.auditorWrong?' · AUDITOR MARKED WRONG':''}`;
+                const start = timeline.labelOrigin + pos.left * timeline.secondsPerUnit;
+                const end = start + pos.width * timeline.secondsPerUnit;
+                b.title = `Clip ${c.number} · ${format(start)}–${format(end)} · ${b.dataset.state}${c.auditorWrong ? ' · AUDITOR MARKED WRONG' : ''}`;
                 b.setAttribute('aria-label', b.title); lane.append(b);
             }
-            track.append(ruler,lane); this.clipScale.replaceChildren(track);
+            track.append(ruler, lane); this.clipScale.replaceChildren(track);
         }
 
         renderPlayback() {
-            const waiting=Boolean(this.deferredSelection || (this.clipPlayback&&this.playIntent&&(this.video.seeking||this.video.readyState<2)));
-            const playButton=this.ui.querySelector('[data-action="play"]');
+            const waiting = Boolean(this.deferredSelection || (this.clipPlayback && this.playIntent && (this.video.seeking || this.video.readyState < 2)));
+            const playButton = this.ui.querySelector('[data-action="play"]');
             setText(playButton, (this.deferredSelection || (this.clipPlayback ? this.playIntent : !this.video.paused)) ? 'Pause' : 'Play');
-            if(this.ui.dataset.mediaWaiting!==String(waiting))this.ui.dataset.mediaWaiting=String(waiting);
+            if (this.ui.dataset.mediaWaiting !== String(waiting)) this.ui.dataset.mediaWaiting = String(waiting);
             this.ui.querySelector('[data-action="loop"]').setAttribute('aria-pressed', String(this.loop));
         }
 
@@ -10014,12 +8594,12 @@
                 this.releasePlayback();
                 if (!this.video.paused) this.video.pause();
                 if (this.active !== number) voiceController.onClipChanged(number);
-                this.active=number;
-                this.deferSelection(number,{play,notifyNative,reveal});
+                this.active = number;
+                this.deferSelection(number, { play, notifyNative, reveal });
                 this.render();
                 return;
             }
-            this.deferredSelection=null;
+            this.deferredSelection = null;
             this.prepareMedia();
             if (this.active !== number) {
                 this.pendingEdit = null;
@@ -10061,7 +8641,7 @@
             this.requestSeek('start');
             const timingDeadline = performance.now() + 3500;
             const settleSelection = () => {
-                this.selectionSettleTimer=null;
+                this.selectionSettleTimer = null;
                 if (this.events.signal.aborted || version !== this.selectionVersion) return;
                 if (!this.mediaIsCurrent()) { this.releasePlayback(); scheduleSync(); return; }
                 if (!this.checkSelectionSource()) return;
@@ -10070,24 +8650,24 @@
                 this.calibrateTimeline(clip);
                 if (!this.anchor && performance.now() < timingDeadline) {
                     // A video frame/rAF callback can be delayed in fullscreen.
-                    this.selectionSettleTimer=setTimeout(settleSelection,40);
+                    this.selectionSettleTimer = setTimeout(settleSelection, 40);
                     return;
                 }
                 this.pendingSelection = null;
                 this.updateBounds();
                 // Reuse a verified native selection already playing from its
                 // exact start; avoid a second pause/seek and decoder reset.
-                const time=this.video.currentTime;
+                const time = this.video.currentTime;
                 if (play && this.bounds && !this.video.seeking &&
                     clip.segment?.matches('.selected, .active, [aria-selected="true"]') &&
-                    time>=this.bounds.start-MEDIA_CLOCK_PRECISION &&
-                    time<Math.min(this.bounds.end,this.bounds.start+0.18)) {
-                    this.seekTarget=null;
+                    time >= this.bounds.start - MEDIA_CLOCK_PRECISION &&
+                    time < Math.min(this.bounds.end, this.bounds.start + 0.18)) {
+                    this.seekTarget = null;
                 }
                 this.schedulePlayback();
             };
             clearTimeout(this.selectionSettleTimer);
-            this.selectionSettleTimer=setTimeout(settleSelection,0);
+            this.selectionSettleTimer = setTimeout(settleSelection, 0);
             this.render();
         }
 
@@ -10148,7 +8728,7 @@
                 delete this.ui.dataset.clipTiming;
                 return;
             }
-            if (card && target.closest('button') === cancelConfirmButton({card})) {
+            if (card && target.closest('button') === cancelConfirmButton({ card })) {
                 this.checked.delete(clipNumber(card));
                 this.advanceAfterConfirm = false;
                 clearTimeout(this.confirmTimer);
@@ -10240,201 +8820,201 @@
             this.caption.hidden = true;
             this.overlayInput.focus({ preventScroll: true });
             this.overlayInput.setSelectionRange(0, 0);
-            this.typingCaret=[0,0];
+            this.typingCaret = [0, 0];
             this.captureCaptionVocabulary();
-            if(this.typingExpanded){this.rebuildTypingVocabulary();this.renderTypingAssist(true);}
+            if (this.typingExpanded) { this.rebuildTypingVocabulary(); this.renderTypingAssist(true); }
         }
 
         captureCaptionVocabulary() {
             if (!this.captionVocabulary) return;
-            let changed=false;
+            let changed = false;
             for (const c of this.clips || []) {
-                const field=c.card?.querySelector('textarea');
+                const field = c.card?.querySelector('textarea');
                 // Keep already observed captions if a native collapsed card is
                 // temporarily absent; never mix captions from another task.
-                if (field && typeof field.value==='string' && this.captionVocabulary.get(c.number)!==field.value) {
-                    this.captionVocabulary.set(c.number,field.value); changed=true;
+                if (field && typeof field.value === 'string' && this.captionVocabulary.get(c.number) !== field.value) {
+                    this.captionVocabulary.set(c.number, field.value); changed = true;
                 }
             }
-            if(changed || !this.typingTerms) this.queueTypingVocabulary();
+            if (changed || !this.typingTerms) this.queueTypingVocabulary();
         }
 
         queueTypingVocabulary() {
             clearTimeout(this.typingRebuildTimer);
-            this.typingRebuildTimer=setTimeout(()=>this.rebuildTypingVocabulary(),300);
+            this.typingRebuildTimer = setTimeout(() => this.rebuildTypingVocabulary(), 300);
         }
 
         rebuildTypingVocabulary() {
             clearTimeout(this.typingRebuildTimer);
-            this.typingRebuildTimer=null;
-            if(this.events.signal.aborted)return;
-            this.typingTerms=mergeCaptionVocabulary([...this.captionVocabulary.values()]);
-            this.typingRevision=(this.typingRevision||0)+1;
-            if(this.typingExpanded && !this.composing)this.renderTypingAssist();
+            this.typingRebuildTimer = null;
+            if (this.events.signal.aborted) return;
+            this.typingTerms = mergeCaptionVocabulary([...this.captionVocabulary.values()]);
+            this.typingRevision = (this.typingRevision || 0) + 1;
+            if (this.typingExpanded && !this.composing) this.renderTypingAssist();
         }
 
         // Toggle without changing caption state, and restore the exact
         // editor caret when a user returns from keyboard browsing.
         rememberTypingCaret() {
-            if(this.editor && document.activeElement===this.overlayInput){
-                this.typingCaret=[this.overlayInput.selectionStart,this.overlayInput.selectionEnd];
+            if (this.editor && document.activeElement === this.overlayInput) {
+                this.typingCaret = [this.overlayInput.selectionStart, this.overlayInput.selectionEnd];
             }
         }
 
         returnToTyping() {
-            if(this.editor && !this.editorView.hidden){
-                const [start,end]=this.typingCaret;
-                this.overlayInput.focus({preventScroll:true});
-                this.overlayInput.setSelectionRange(start,end);
-            } else this.typingToggle.focus({preventScroll:true});
+            if (this.editor && !this.editorView.hidden) {
+                const [start, end] = this.typingCaret;
+                this.overlayInput.focus({ preventScroll: true });
+                this.overlayInput.setSelectionRange(start, end);
+            } else this.typingToggle.focus({ preventScroll: true });
         }
 
-        setTypingPanel(open, {focus=true, restoreFocus=true}={}) {
+        setTypingPanel(open, { focus = true, restoreFocus = true } = {}) {
             this.rememberTypingCaret();
-            this.typingExpanded=Boolean(open);
-            this.typingAssist.hidden=!open;
-            this.typingToggle.setAttribute('aria-expanded',String(Boolean(open)));
-            if(!open){
-                if(restoreFocus)this.returnToTyping();
+            this.typingExpanded = Boolean(open);
+            this.typingAssist.hidden = !open;
+            this.typingToggle.setAttribute('aria-expanded', String(Boolean(open)));
+            if (!open) {
+                if (restoreFocus) this.returnToTyping();
                 return;
             }
             this.showPanel(null);
-            this.ui.dispatchEvent(new CustomEvent('labour:sidepanel',{detail:{panel:'suggestions'}}));
+            this.ui.dispatchEvent(new CustomEvent('labour:sidepanel', { detail: { panel: 'suggestions' } }));
             this.captureCaptionVocabulary();
-            if(!this.typingTerms || this.typingRebuildTimer!==null)this.rebuildTypingVocabulary();
+            if (!this.typingTerms || this.typingRebuildTimer !== null) this.rebuildTypingVocabulary();
             this.renderTypingAssist(true);
-            if(focus)this.typingList.focus({preventScroll:true});
+            if (focus) this.typingList.focus({ preventScroll: true });
         }
 
         focusSuggestions() {
-            if(!this.typingExpanded)this.setTypingPanel(true);
+            if (!this.typingExpanded) this.setTypingPanel(true);
             else {
                 this.rememberTypingCaret();
                 this.renderTypingAssist(true);
-                this.typingList.focus({preventScroll:true});
+                this.typingList.focus({ preventScroll: true });
             }
         }
 
         setTypingCategory(kind) {
-            if(!['actions','objects','templates'].includes(kind))return;
-            this.typingCategory=kind;
-            this.typingSelected=0;
-            this.typingItems=[];
-            this.typingSignature='';
+            if (!['actions', 'objects', 'templates'].includes(kind)) return;
+            this.typingCategory = kind;
+            this.typingSelected = 0;
+            this.typingItems = [];
+            this.typingSignature = '';
             this.renderTypingAssist(true);
         }
 
         cycleTypingCategory(direction) {
-            const categories=['actions','objects','templates'];
-            const index=categories.indexOf(this.typingCategory);
-            this.setTypingCategory(categories[(index+direction+categories.length)%categories.length]);
+            const categories = ['actions', 'objects', 'templates'];
+            const index = categories.indexOf(this.typingCategory);
+            this.setTypingCategory(categories[(index + direction + categories.length) % categories.length]);
         }
 
-        selectTypingItem(index, scroll=true) {
-            if(!this.typingItems.length){
-                this.typingSelected=0;
+        selectTypingItem(index, scroll = true) {
+            if (!this.typingItems.length) {
+                this.typingSelected = 0;
                 this.typingList.removeAttribute('aria-activedescendant');
                 return;
             }
-            const old=this.typingList.querySelector('[aria-selected="true"]');
-            if(old)old.setAttribute('aria-selected','false');
-            this.typingSelected=Math.max(0,Math.min(this.typingItems.length-1,index));
-            const option=this.typingList.querySelector('[data-chip-index="'+this.typingSelected+'"]');
-            if(!option)return;
-            option.setAttribute('aria-selected','true');
-            this.typingList.setAttribute('aria-activedescendant',option.id);
-            if(scroll){
-                const item=option.getBoundingClientRect(),view=this.typingList.getBoundingClientRect();
-                if(item.top<view.top)this.typingList.scrollTop+=item.top-view.top;
-                else if(item.bottom>view.bottom)this.typingList.scrollTop+=item.bottom-view.bottom;
+            const old = this.typingList.querySelector('[aria-selected="true"]');
+            if (old) old.setAttribute('aria-selected', 'false');
+            this.typingSelected = Math.max(0, Math.min(this.typingItems.length - 1, index));
+            const option = this.typingList.querySelector('[data-chip-index="' + this.typingSelected + '"]');
+            if (!option) return;
+            option.setAttribute('aria-selected', 'true');
+            this.typingList.setAttribute('aria-activedescendant', option.id);
+            if (scroll) {
+                const item = option.getBoundingClientRect(), view = this.typingList.getBoundingClientRect();
+                if (item.top < view.top) this.typingList.scrollTop += item.top - view.top;
+                else if (item.bottom > view.bottom) this.typingList.scrollTop += item.bottom - view.bottom;
             }
         }
 
-        renderTypingAssist(force=false) {
-            if(!this.typingAssist||!this.typingExpanded||this.typingAssist.hidden)return;
-            const kind=this.typingCategory;
-            const terms=this.typingTerms||{actions:[],objects:[]};
+        renderTypingAssist(force = false) {
+            if (!this.typingAssist || !this.typingExpanded || this.typingAssist.hidden) return;
+            const kind = this.typingCategory;
+            const terms = this.typingTerms || { actions: [], objects: [] };
             setText(this.typingAssist.querySelector('.la-typing-count'),
-                this.captionVocabulary.size+' clips · '+terms.actions.length+' actions · '+terms.objects.length+' objects');
-            for(const tab of this.typingAssist.querySelectorAll('[data-chip-category]')){
-                tab.setAttribute('aria-pressed',String(tab.dataset.chipCategory===kind));
+                this.captionVocabulary.size + ' clips · ' + terms.actions.length + ' actions · ' + terms.objects.length + ' objects');
+            for (const tab of this.typingAssist.querySelectorAll('[data-chip-category]')) {
+                tab.setAttribute('aria-pressed', String(tab.dataset.chipCategory === kind));
             }
             setText(this.typingAssist.querySelector('.la-typing-instructions'), this.editor ?
-                '↑/↓ Select · ←/→ Category · Enter Insert · Esc Type · '+this.suggestionFocusHint :
+                '↑/↓ Select · ←/→ Category · Enter Insert · Esc Type · ' + this.suggestionFocusHint :
                 'Press E to edit · ↑/↓ Select · ←/→ Category');
-            const text=this.editor?this.overlayInput.value:'';
-            const caret=this.editor?this.typingCaret[0]:0;
-            const items=kind==='templates' ? [...ERROR_TEXTS,...HAND_TEXTS] : (() => {
-                const all=terms[kind].map(t=>({...t,match:chipPrefix(text,caret,t.text)}));
-                const matches=all.filter(t=>t.match>0).sort((a,b)=>b.match-a.match||b.count-a.count||a.text.localeCompare(b.text));
-                return [...matches,...all.filter(t=>!t.match)].slice(0,40);
+            const text = this.editor ? this.overlayInput.value : '';
+            const caret = this.editor ? this.typingCaret[0] : 0;
+            const items = kind === 'templates' ? [...ERROR_TEXTS, ...HAND_TEXTS] : (() => {
+                const all = terms[kind].map(t => ({ ...t, match: chipPrefix(text, caret, t.text) }));
+                const matches = all.filter(t => t.match > 0).sort((a, b) => b.match - a.match || b.count - a.count || a.text.localeCompare(b.text));
+                return [...matches, ...all.filter(t => !t.match)].slice(0, 40);
             })();
-            const signature=JSON.stringify([this.typingRevision,kind,items.map(t=>[t.text,!!t.match])]);
-            if(!force&&signature===this.typingSignature)return;
-            const last=this.typingItems[this.typingSelected]?.text;
-            const focused=this.typingAssist.contains(document.activeElement);
-            const retained=focused?items.findIndex(t=>t.text===last):-1;
-            this.typingSignature=signature;this.typingItems=items;
-            const fragment=document.createDocumentFragment();
-            if(!items.length){
-                const note=document.createElement('span');note.className='la-chip-empty';note.textContent='No caption terms observed yet';fragment.append(note);
+            const signature = JSON.stringify([this.typingRevision, kind, items.map(t => [t.text, !!t.match])]);
+            if (!force && signature === this.typingSignature) return;
+            const last = this.typingItems[this.typingSelected]?.text;
+            const focused = this.typingAssist.contains(document.activeElement);
+            const retained = focused ? items.findIndex(t => t.text === last) : -1;
+            this.typingSignature = signature; this.typingItems = items;
+            const fragment = document.createDocumentFragment();
+            if (!items.length) {
+                const note = document.createElement('span'); note.className = 'la-chip-empty'; note.textContent = 'No caption terms observed yet'; fragment.append(note);
             }
-            for(let index=0;index<items.length;index++){
-                const item=items[index],b=document.createElement('button');
-                b.type='button';b.tabIndex=-1;b.id='la-suggestion-option-'+index;b.setAttribute('role','option');
-                b.setAttribute('aria-selected','false');b.dataset.chipKind=kind;b.dataset.chipIndex=String(index);
-                b.dataset.chipText=item.text;
-                const idxBadge=document.createElement('span');idxBadge.className='la-chip-idx';idxBadge.textContent=String(index+1);
-                b.replaceChildren(idxBadge,document.createTextNode(item.label||item.text));
-                b.title=item.hint ? item.hint+' Select existing text (Ctrl+A for the whole caption) before inserting to replace it.' :
-                    ('Insert '+item.text+' · seen in '+item.count+' clip caption(s)');
-                if(item.match)b.dataset.match='true';
+            for (let index = 0; index < items.length; index++) {
+                const item = items[index], b = document.createElement('button');
+                b.type = 'button'; b.tabIndex = -1; b.id = 'la-suggestion-option-' + index; b.setAttribute('role', 'option');
+                b.setAttribute('aria-selected', 'false'); b.dataset.chipKind = kind; b.dataset.chipIndex = String(index);
+                b.dataset.chipText = item.text;
+                const idxBadge = document.createElement('span'); idxBadge.className = 'la-chip-idx'; idxBadge.textContent = String(index + 1);
+                b.replaceChildren(idxBadge, document.createTextNode(item.label || item.text));
+                b.title = item.hint ? item.hint + ' Select existing text (Ctrl+A for the whole caption) before inserting to replace it.' :
+                    ('Insert ' + item.text + ' · seen in ' + item.count + ' clip caption(s)');
+                if (item.match) b.dataset.match = 'true';
                 fragment.append(b);
             }
             this.typingList.replaceChildren(fragment);
-            this.selectTypingItem(retained>=0?retained:0);
+            this.selectTypingItem(retained >= 0 ? retained : 0);
         }
 
         insertSelectedSuggestion() {
-            const item=this.typingItems[this.typingSelected];
-            if(!item)return;
-            if(!this.editor||this.editorView.hidden){
+            const item = this.typingItems[this.typingSelected];
+            if (!item) return;
+            if (!this.editor || this.editorView.hidden) {
                 this.message('Press Edit (E) before inserting a suggestion.');
                 return;
             }
-            this.applyCaptionChip(item.text,this.typingCategory!=='templates');
+            this.applyCaptionChip(item.text, this.typingCategory !== 'templates');
         }
 
         handleSuggestionKey(event, chord) {
-            const action=shortcutAction(chord,false),key=event.key;
-            const stop=()=>{event.preventDefault();event.stopImmediatePropagation();};
-            if(isVoiceHoldAction(action)){
+            const action = shortcutAction(chord, false), key = event.key;
+            const stop = () => { event.preventDefault(); event.stopImmediatePropagation(); };
+            if (isVoiceHoldAction(action)) {
                 stop();
-                if(!event.repeat) voiceController.startPushToTalk('key', { code: event.code, key: event.key, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey }, { directInsert: action === 'voice-dictate' });
+                if (!event.repeat) voiceController.startPushToTalk('key', { code: event.code, key: event.key, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey }, { directInsert: action === 'voice-dictate' });
                 return;
             }
-            if(['suggestions','focus-suggestions','descriptions','edit','next-flagged','previous-flagged','replay','swap-hands','voice'].includes(action) ||
-                (action==='play'&&chord!=='Space')){
-                stop();if(!event.repeat)this.action(action);return;
+            if (['suggestions', 'focus-suggestions', 'descriptions', 'edit', 'next-flagged', 'previous-flagged', 'replay', 'swap-hands', 'voice'].includes(action) ||
+                (action === 'play' && chord !== 'Space')) {
+                stop(); if (!event.repeat) this.action(action); return;
             }
-            if(event.ctrlKey||event.altKey||event.metaKey){if(key==='Enter'||key===' ')stop();return;}
-            if(key==='Escape'){
+            if (event.ctrlKey || event.altKey || event.metaKey) { if (key === 'Enter' || key === ' ') stop(); return; }
+            if (key === 'Escape') {
                 stop();
-                if(this.editor)this.returnToTyping();else this.setTypingPanel(false);
-            }else if(key==='ArrowLeft'||key==='ArrowRight'){
-                stop();this.cycleTypingCategory(key==='ArrowRight'?1:-1);
-                this.typingList.focus({preventScroll:true});
-            }else if(['ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(key)){
+                if (this.editor) this.returnToTyping(); else this.setTypingPanel(false);
+            } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+                stop(); this.cycleTypingCategory(key === 'ArrowRight' ? 1 : -1);
+                this.typingList.focus({ preventScroll: true });
+            } else if (['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(key)) {
                 stop();
-                const delta=key==='ArrowUp'?-1:key==='ArrowDown'?1:key==='PageUp'?-8:key==='PageDown'?8:0;
-                this.selectTypingItem(key==='Home'?0:key==='End'?this.typingItems.length-1:this.typingSelected+delta);
-                this.typingList.focus({preventScroll:true});
-            }else if(key==='Enter'||key===' '){
+                const delta = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : key === 'PageUp' ? -8 : key === 'PageDown' ? 8 : 0;
+                this.selectTypingItem(key === 'Home' ? 0 : key === 'End' ? this.typingItems.length - 1 : this.typingSelected + delta);
+                this.typingList.focus({ preventScroll: true });
+            } else if (key === 'Enter' || key === ' ') {
                 stop();
-                if(!event.repeat){
-                    const button=event.target.closest?.('button');
-                    if(button&&!button.dataset.chipIndex&&button!==this.typingList&&
-                        (button.matches('.la-typing-close')||button.dataset.chipCategory))button.click();
+                if (!event.repeat) {
+                    const button = event.target.closest?.('button');
+                    if (button && !button.dataset.chipIndex && button !== this.typingList &&
+                        (button.matches('.la-typing-close') || button.dataset.chipCategory)) button.click();
                     else this.insertSelectedSuggestion();
                 }
             }
@@ -10442,16 +9022,16 @@
         }
 
         applyCaptionChip(phrase, completePrefix) {
-            if (!this.editor || this.active!==this.editor.number || !this.current()?.editable) return;
-            const [start,end]=this.typingCaret||[this.overlayInput.selectionStart,this.overlayInput.selectionEnd];
-            const change=insertCaptionChip(this.overlayInput.value,start,end,phrase,completePrefix);
-            this.overlayInput.value=change.text;
-            this.overlayInput.focus({preventScroll:true});
-            this.overlayInput.setSelectionRange(change.start,change.start);
-            this.typingCaret=[change.start,change.start];
+            if (!this.editor || this.active !== this.editor.number || !this.current()?.editable) return;
+            const [start, end] = this.typingCaret || [this.overlayInput.selectionStart, this.overlayInput.selectionEnd];
+            const change = insertCaptionChip(this.overlayInput.value, start, end, phrase, completePrefix);
+            this.overlayInput.value = change.text;
+            this.overlayInput.focus({ preventScroll: true });
+            this.overlayInput.setSelectionRange(change.start, change.start);
+            this.typingCaret = [change.start, change.start];
             // One explicit chip click is one normal input edit; never sets an
             // error, hand selection, confirmation or submission.
-            this.overlayInput.dispatchEvent(new Event('input',{bubbles:true}));
+            this.overlayInput.dispatchEvent(new Event('input', { bubbles: true }));
         }
 
         swapHandActions() {
@@ -10510,7 +9090,7 @@
             input.dispatchEvent(new Event('input', { bubbles: true }));
             this.editor.changed = true;
             // The current native text is now part of this task's vocabulary.
-            this.captionVocabulary.set(this.active,value);
+            this.captionVocabulary.set(this.active, value);
             this.queueTypingVocabulary();
             this.checked.delete(this.active);
             this.renderCaption();
@@ -10586,11 +9166,11 @@
         prepareMedia() {
             // Encourage buffering of this same native video. Never clone it,
             // call load(), replace its src, or request external media.
-            if (this.video.preload!=='auto') this.video.preload='auto';
+            if (this.video.preload !== 'auto') this.video.preload = 'auto';
         }
 
-        deferSelection(number, options, sourceKey=mediaSource(this.video) && mediaKey(mediaSource(this.video)), started=performance.now()) {
-            this.deferredSelection={number,options,sourceKey,version:this.selectionVersion,started};
+        deferSelection(number, options, sourceKey = mediaSource(this.video) && mediaKey(mediaSource(this.video)), started = performance.now()) {
+            this.deferredSelection = { number, options, sourceKey, version: this.selectionVersion, started };
             this.prepareMedia();
             this.message('Video is loading… selection will resume automatically.');
             this.renderPlayback();
@@ -10598,89 +9178,89 @@
         }
 
         tryDeferredSelection() {
-            const pending=this.deferredSelection;
-            if(!pending)return false;
-            if(this.events.signal.aborted||pending.version!==this.selectionVersion||!this.mediaIsCurrent()) {
-                this.deferredSelection=null;return false;
+            const pending = this.deferredSelection;
+            if (!pending) return false;
+            if (this.events.signal.aborted || pending.version !== this.selectionVersion || !this.mediaIsCurrent()) {
+                this.deferredSelection = null; return false;
             }
-            const requested=mediaSource(this.video);
-            if (requested && pending.sourceKey && mediaKey(requested)!==pending.sourceKey) {
-                this.deferredSelection=null;this.renderPlayback();
+            const requested = mediaSource(this.video);
+            if (requested && pending.sourceKey && mediaKey(requested) !== pending.sourceKey) {
+                this.deferredSelection = null; this.renderPlayback();
                 this.message('Video source changed. Reselect the clip after native Realign Video.');
                 return false;
             }
-            if(this.video.error || performance.now()-pending.started>MEDIA_LOAD_TIMEOUT_MS) {
-                this.deferredSelection=null;this.renderPlayback();
+            if (this.video.error || performance.now() - pending.started > MEDIA_LOAD_TIMEOUT_MS) {
+                this.deferredSelection = null; this.renderPlayback();
                 this.message('Video is still unavailable. Use native Realign Video or reselect to retry.');
                 return false;
             }
-            if(!mediaReady(this.video) || !this.clips.some(c=>c.number===pending.number))return false;
-            this.deferredSelection=null;
+            if (!mediaReady(this.video) || !this.clips.some(c => c.number === pending.number)) return false;
+            this.deferredSelection = null;
             this.message('');
-            const clip=this.clips.find(c=>c.number===pending.number);
-            if(clip?.segment?.matches('.selected, .active, [aria-selected="true"]'))this.calibrateTimeline(clip);
-            this.select(pending.number,pending.options);
+            const clip = this.clips.find(c => c.number === pending.number);
+            if (clip?.segment?.matches('.selected, .active, [aria-selected="true"]')) this.calibrateTimeline(clip);
+            this.select(pending.number, pending.options);
             return true;
         }
 
         resetProgressWatch() {
-            this.lastMediaTime=null;
-            this.lastMediaAdvance=performance.now();
-            this.freezeRetries=0;
+            this.lastMediaTime = null;
+            this.lastMediaAdvance = performance.now();
+            this.freezeRetries = 0;
         }
 
         noteMediaProgress() {
-            const time=this.video.currentTime;
-            if(!Number.isFinite(time))return;
-            if(this.lastMediaTime==null || Math.abs(time-this.lastMediaTime)>0.0002){
-                this.lastMediaTime=time;
-                this.lastMediaAdvance=performance.now();
-                this.freezeRetries=0;
+            const time = this.video.currentTime;
+            if (!Number.isFinite(time)) return;
+            if (this.lastMediaTime == null || Math.abs(time - this.lastMediaTime) > 0.0002) {
+                this.lastMediaTime = time;
+                this.lastMediaAdvance = performance.now();
+                this.freezeRetries = 0;
             }
         }
 
         recoverDecoderStall() {
-            const video=this.video;
+            const video = this.video;
             this.noteMediaProgress();
             // Do not interfere with real buffering, seeks, initial selection,
             // background tabs, or intentional user pauses. Recover only a
             // decoder that claims it is playing WITH future frames available.
-            if(!this.playIntent || !this.clipPlayback || !this.bounds ||
-                this.pendingSelection || this.seekTarget!==null || video.paused ||
-                video.seeking || video.readyState<3 || document.hidden ||
+            if (!this.playIntent || !this.clipPlayback || !this.bounds ||
+                this.pendingSelection || this.seekTarget !== null || video.paused ||
+                video.seeking || video.readyState < 3 || document.hidden ||
                 !mediaReady(video) || !this.checkSelectionSource() ||
-                performance.now()-this.lastMediaAdvance<2500)return;
-            if(this.freezeRetries>=2){
-                this.pause();this.retryFromStart=true;
+                performance.now() - this.lastMediaAdvance < 2500) return;
+            if (this.freezeRetries >= 2) {
+                this.pause(); this.retryFromStart = true;
                 this.message('Playback stalled. Press Play to retry or use native Realign Video.');
                 return;
             }
             this.freezeRetries++;
-            this.lastMediaAdvance=performance.now();
-            this.playAttempt=null;this.playAttemptStarted=0;
-            this.playRetryAt=performance.now()+MEDIA_RETRY_MS;
+            this.lastMediaAdvance = performance.now();
+            this.playAttempt = null; this.playAttemptStarted = 0;
+            this.playRetryAt = performance.now() + MEDIA_RETRY_MS;
             // Same source, same playhead; no reload or speculative seek.
             video.pause();
             this.schedulePlayback();
         }
 
         ensureMediaWatchdog() {
-            if(this.mediaWatchdog!==null || this.events.signal.aborted ||
-                (!this.deferredSelection && !(this.clipPlayback && (this.playIntent || this.seekTarget!==null))))return;
-            this.mediaWatchdog=setTimeout(()=>{
-                this.mediaWatchdog=null;
-                if(this.events.signal.aborted)return;
-                if(this.deferredSelection)this.tryDeferredSelection();
-                if(this.clipPlayback && this.playIntent)this.recoverDecoderStall();
-                if(this.clipPlayback && (this.playIntent || this.seekTarget!==null))this.schedulePlayback();
+            if (this.mediaWatchdog !== null || this.events.signal.aborted ||
+                (!this.deferredSelection && !(this.clipPlayback && (this.playIntent || this.seekTarget !== null)))) return;
+            this.mediaWatchdog = setTimeout(() => {
+                this.mediaWatchdog = null;
+                if (this.events.signal.aborted) return;
+                if (this.deferredSelection) this.tryDeferredSelection();
+                if (this.clipPlayback && this.playIntent) this.recoverDecoderStall();
+                if (this.clipPlayback && (this.playIntent || this.seekTarget !== null)) this.schedulePlayback();
                 this.renderPlayback();
                 this.ensureMediaWatchdog();
-            },MEDIA_WATCHDOG_MS);
+            }, MEDIA_WATCHDOG_MS);
         }
 
         stopMediaWatchdog() {
-            if(this.mediaWatchdog!==null)clearTimeout(this.mediaWatchdog);
-            this.mediaWatchdog=null;
+            if (this.mediaWatchdog !== null) clearTimeout(this.mediaWatchdog);
+            this.mediaWatchdog = null;
         }
 
         releasePlayback() {
@@ -10731,16 +9311,16 @@
             if (!this.checkSelectionSource()) return;
             const next = mediaSource(this.video);
             if (force || next !== this.source) {
-                const pending=this.deferredSelection;
-                const expected=pending?.sourceKey || this.selectionSource || (this.source && mediaKey(this.source));
-                const same=!next || !expected || mediaKey(next)===expected;
-                const resume=same && (pending || (this.clipPlayback && this.playIntent && this.active!==null
-                    ? {number:this.active,options:{play:true,notifyNative:true,reveal:false},sourceKey:expected} : null));
+                const pending = this.deferredSelection;
+                const expected = pending?.sourceKey || this.selectionSource || (this.source && mediaKey(this.source));
+                const same = !next || !expected || mediaKey(next) === expected;
+                const resume = same && (pending || (this.clipPlayback && this.playIntent && this.active !== null
+                    ? { number: this.active, options: { play: true, notifyNative: true, reveal: false }, sourceKey: expected } : null));
                 this.resetMedia();
                 // A same-resource reload (e.g. signed URL refresh/loading) must
                 // not silently discard the current clip request. Different
                 // media remains blocked by the existing source guard.
-                if(resume) this.deferSelection(resume.number,resume.options,resume.sourceKey||expected,resume.started);
+                if (resume) this.deferSelection(resume.number, resume.options, resume.sourceKey || expected, resume.started);
             }
         }
 
@@ -10763,9 +9343,9 @@
             this.playIntent = false;
             this.deferredSelection = null;
             this.stopMediaWatchdog();
-            this.playAttempt=null;
-            this.playAttemptStarted=0;
-            this.playRetryAt=0;
+            this.playAttempt = null;
+            this.playAttemptStarted = 0;
+            this.playRetryAt = 0;
             this.seekTarget = null;
             this.crossedBoundary = false;
             this.restartingLoop = false;
@@ -10778,7 +9358,7 @@
 
         togglePlayback(restart = false) {
             if (!this.current() || !this.checkSelectionSource()) return;
-            if(this.deferredSelection && !restart){this.pause();this.message('');return;}
+            if (this.deferredSelection && !restart) { this.pause(); this.message(''); return; }
             if (!this.clipPlayback && !this.editor) {
                 this.select(this.active, { reveal: true });
                 return;
@@ -10816,7 +9396,7 @@
         }
 
         observeTime(time = this.video.currentTime) {
-            if(this.playIntent)this.noteMediaProgress();
+            if (this.playIntent) this.noteMediaProgress();
             if (this.playIntent && !this.video.paused && this.lastAttemptTime !== null &&
                 time > this.lastAttemptTime + MEDIA_CLOCK_PRECISION) this.playFailures = 0;
             if (this.bounds && this.playIntent && this.seekTarget === null && !this.video.seeking &&
@@ -10843,7 +9423,7 @@
                 return;
             }
             if (video.error) {
-                this.pause();this.message('The video failed to load. Use native Realign Video to retry.');return;
+                this.pause(); this.message('The video failed to load. Use native Realign Video to retry.'); return;
             }
             if (!mediaReady(video)) return;
             this.ui.dataset.playbackState = JSON.stringify({
@@ -10863,11 +9443,11 @@
             // A cancelled native play promise may remain unresolved. If the
             // decoder is ready and paused, release only that stale attempt;
             // do not retry while the network/decoder is actually buffering.
-            if(this.playAttempt && video.paused && video.readyState>=2 &&
-                performance.now()-this.playAttemptStarted>2500) {
-                this.playAttempt=null;this.playAttemptStarted=0;
+            if (this.playAttempt && video.paused && video.readyState >= 2 &&
+                performance.now() - this.playAttemptStarted > 2500) {
+                this.playAttempt = null; this.playAttemptStarted = 0;
             }
-            if(!this.bounds)this.updateBounds();
+            if (!this.bounds) this.updateBounds();
             if (!this.bounds || video.error) {
                 if (this.playIntent || this.seekTarget) {
                     this.pause();
@@ -10940,7 +9520,7 @@
             // Native playback can stop at the last decoded frame before end;
             // use a conservative fallback if fullscreen has not delivered
             // enough requestVideoFrameCallback samples yet.
-            const frameDuration=this.frameDuration || FALLBACK_FRAME_DURATION;
+            const frameDuration = this.frameDuration || FALLBACK_FRAME_DURATION;
             if (remaining <= 0 || remaining > frameDuration + 0.002) return;
             this.finalFrameTimer = setTimeout(() => {
                 this.finalFrameTimer = null;
@@ -10951,42 +9531,42 @@
         }
 
         startPlayback() {
-            const video=this.video;
-            if(this.playAttempt || video.seeking || performance.now()<this.playRetryAt) return;
-            const time=video.currentTime, ready=video.readyState>=2;
+            const video = this.video;
+            if (this.playAttempt || video.seeking || performance.now() < this.playRetryAt) return;
+            const time = video.currentTime, ready = video.readyState >= 2;
             // Low readyState is buffering, not evidence of a native pause
             // loop. A single play() may itself ask the browser for more data.
-            if(ready && this.lastAttemptTime!==null && Math.abs(this.lastAttemptTime-time)<=0.002) this.playFailures++;
-            else if(ready) this.playFailures=0;
-            if(ready && this.playFailures>=5) {
-                if(!this.recoveredPlayback && this.bounds){
-                    this.recoveredPlayback=true;this.playFailures=0;this.lastAttemptTime=null;
-                    this.playRetryAt=performance.now()+MEDIA_RETRY_MS;
-                    this.requestSeek('start');return;
+            if (ready && this.lastAttemptTime !== null && Math.abs(this.lastAttemptTime - time) <= 0.002) this.playFailures++;
+            else if (ready) this.playFailures = 0;
+            if (ready && this.playFailures >= 5) {
+                if (!this.recoveredPlayback && this.bounds) {
+                    this.recoveredPlayback = true; this.playFailures = 0; this.lastAttemptTime = null;
+                    this.playRetryAt = performance.now() + MEDIA_RETRY_MS;
+                    this.requestSeek('start'); return;
                 }
-                this.pause();this.retryFromStart=true;
-                this.message('Playback kept pausing. Press Play to retry or use native Realign Video.');return;
+                this.pause(); this.retryFromStart = true;
+                this.message('Playback kept pausing. Press Play to retry or use native Realign Video.'); return;
             }
-            if(ready)this.lastAttemptTime=time;
-            this.playRetryAt=performance.now()+MEDIA_RETRY_MS;
-            const version=this.selectionVersion;
+            if (ready) this.lastAttemptTime = time;
+            this.playRetryAt = performance.now() + MEDIA_RETRY_MS;
+            const version = this.selectionVersion;
             let attempt;
-            try{attempt=Promise.resolve(video.play());}catch(error){
-                this.pause();this.message('Playback was blocked. Press Play to retry.');return;
+            try { attempt = Promise.resolve(video.play()); } catch (error) {
+                this.pause(); this.message('Playback was blocked. Press Play to retry.'); return;
             }
-            this.playAttempt=attempt;this.playAttemptStarted=performance.now();
-            attempt.catch(error=>{
-                if(this.events.signal.aborted||version!==this.selectionVersion||this.playAttempt!==attempt||!this.playIntent)return;
-                if(error?.name==='AbortError'){
+            this.playAttempt = attempt; this.playAttemptStarted = performance.now();
+            attempt.catch(error => {
+                if (this.events.signal.aborted || version !== this.selectionVersion || this.playAttempt !== attempt || !this.playIntent) return;
+                if (error?.name === 'AbortError') {
                     // Native seek/pause races are temporary. Retry only after
                     // the player is ready and the watchdog's backoff elapses.
-                    this.playRetryAt=performance.now()+MEDIA_RETRY_MS;
+                    this.playRetryAt = performance.now() + MEDIA_RETRY_MS;
                     return;
                 }
-                this.pause();this.message('Playback was blocked. Press Play to retry.');
-            }).finally(()=>{
-                if(this.playAttempt===attempt){
-                    this.playAttempt=null;this.playAttemptStarted=0;
+                this.pause(); this.message('Playback was blocked. Press Play to retry.');
+            }).finally(() => {
+                if (this.playAttempt === attempt) {
+                    this.playAttempt = null; this.playAttemptStarted = 0;
                     this.schedulePlayback();
                 }
             });
@@ -11196,7 +9776,7 @@
             errorControl.disabled = !isEnabled(errorNative);
             errorControl.title = this.current()?.error ? 'Already marked as error' :
                 this.current()?.locked ? 'This clip is locked' :
-                errorNative ? 'Use the native clip error action' : 'Native clip error action unavailable';
+                    errorNative ? 'Use the native clip error action' : 'Native clip error action unavailable';
             const changed = this.actionPanelClip !== this.active;
             this.actionPanelClip = this.active;
             for (const control of this.panel.querySelectorAll('[data-field]')) {
@@ -11232,7 +9812,7 @@
             }
             this.ui.dataset.descriptionShortcuts = labels('descriptions').join(' ');
             this.ui.dataset.voiceHoldKeys = JSON.stringify([...new Set([...labels('voice-ptt'), ...labels('voice-dictate')])]);
-            this.suggestionFocusHint=labels('focus-suggestions').join(' / ').replace(/ArrowDown/g,'↓')+' Browse';
+            this.suggestionFocusHint = labels('focus-suggestions').join(' / ').replace(/ArrowDown/g, '↓') + ' Browse';
             this.speed.title = 'Playback speed (' + [...labels('slower'), ...labels('faster')].join(' / ') + ')';
             const typing = action => bindingKey(SHORTCUTS.find(shortcut => shortcut.context === 'typing' && shortcut.action === action));
             const pttWorkspaceKey = bindingKey(SHORTCUTS.find(shortcut => shortcut.context === 'workspace' && shortcut.action === 'voice-ptt'));
@@ -11240,7 +9820,7 @@
             const pttHint = isTypingSafeHoldKey(pttWorkspaceKey) ? pttWorkspaceKey : typing('voice-ptt');
             const dictHint = isTypingSafeHoldKey(dictWorkspaceKey) ? dictWorkspaceKey : typing('voice-dictate');
             setText(this.editorView.querySelector('.la-editor-footer span'),
-                'Esc done · ' + typing('advance') + ' check & next · ' + typing('play') + ' play/pause · '+typing('suggestions')+' suggestions · '+typing('swap-hands')+' swap · '+pttHint+' cmd · '+dictHint+' insert');
+                'Esc done · ' + typing('advance') + ' check & next · ' + typing('play') + ' play/pause · ' + typing('suggestions') + ' suggestions · ' + typing('swap-hands') + ' swap · ' + typing('reverse-action') + ' reverse · ' + pttHint + ' cmd · ' + dictHint + ' insert');
         }
 
         showPanel(kind, { restoreFocus = true } = {}) {
@@ -11281,26 +9861,26 @@
             const autoKey = bindingKey(SHORTCUTS.find(s => s.context === 'workspace' && s.action === 'voice'));
             this.voiceHelpPanel.innerHTML =
                 '<div class="la-shortcut-header"><strong>Voice commands</strong>' +
-                '<button type="button" data-open-tutorial>🎮 Tutorial</button>' +
                 '<button type="button" data-open-shortcuts>Shortcuts</button>' +
                 '<button type="button" data-close aria-label="Close voice commands">×</button></div>' +
                 '<div class="la-local-voice-box">' +
-                  '<strong>Local VoiceProcessor (127.0.0.1:8001 · no API key)</strong>' +
-                  '<div class="la-local-voice-row">' +
-                    '<input type="text" data-local-user maxlength="64" placeholder="Username (e.g. Aditya)">' +
-                    '<button type="button" data-local-save>Save</button>' +
-                    '<button type="button" data-local-enroll>Enroll (5s)</button>' +
-                    '<button type="button" data-local-append title="Add another 5s voice sample to improve accuracy">Add sample</button>' +
-                    '<button type="button" data-local-recheck>Check</button>' +
-                  '</div>' +
-                  '<div class="la-local-voice-row">' +
-                    '<label><input type="checkbox" data-local-filter> Only accept my enrolled voice (reject noise &amp; others)</label>' +
-                  '</div>' +
-                  '<small class="la-local-voice-status" data-local-status></small>' +
+                '<strong>Local VoiceProcessor (127.0.0.1:8001 · no API key)</strong>' +
+                '<div class="la-local-voice-row">' +
+                '<input type="text" data-local-user maxlength="64" placeholder="Username (e.g. Aditya)">' +
+                '<button type="button" data-local-save>Save</button>' +
+                '<button type="button" data-local-enroll>Enroll (5s)</button>' +
+                '<button type="button" data-local-append title="Add another 5s voice sample to improve accuracy">Add sample</button>' +
+                '<button type="button" data-local-recheck>Check</button>' +
+                '</div>' +
+                '<div class="la-local-voice-row">' +
+                '<label><input type="checkbox" data-local-filter> Only accept my enrolled voice (reject noise &amp; others)</label>' +
+                '</div>' +
+                '<small class="la-local-voice-status" data-local-status></small>' +
                 '</div>' +
                 '<div class="la-shortcut-feedback"></div>' +
                 '<input type="search" class="la-voice-help-filter" placeholder="Filter voice commands (e.g. select, replace, error, hand)…" aria-label="Filter voice commands">' +
                 '<div class="la-voice-help-body"></div>';
+            practice?.addLauncher(this.voiceHelpPanel.querySelector('.la-shortcut-header'));
             const filterBox = this.voiceHelpPanel.querySelector('[data-local-filter]');
             if (filterBox) {
                 filterBox.checked = voiceController.localFilter;
@@ -11358,7 +9938,8 @@
             const frag = document.createDocumentFragment();
             let totalShown = 0;
 
-            for (const group of VOICE_COMMAND_GROUPS) {
+            const groups = practice ? [...VOICE_COMMAND_GROUPS, practice.commandGroup] : VOICE_COMMAND_GROUPS;
+            for (const group of groups) {
                 const matched = !q ? group.items : group.items.filter(([cmd, desc]) =>
                     cmd.toLowerCase().includes(q) || desc.toLowerCase().includes(q) || group.title.toLowerCase().includes(q)
                 );
@@ -11524,7 +10105,7 @@
             button.disabled = false;
             this.ui.dataset.laFullscreen = String(active);
             this.renderClipScale();
-            if(active) this.prepareMedia();
+            if (active) this.prepareMedia();
             this.schedulePlayback();
         }
 
@@ -11604,16 +10185,28 @@
                 case 'fullscreen': this.toggleFullscreen(); break;
                 case 'edit': this.editCaption(); break;
                 case 'swap-hands': this.swapHandActions(); break;
+                case 'reverse-action': {
+                    const input = this.description();
+                    if (!this.current()?.editable || this.waitingForConfirm != null || this.submittingBatch || this.pendingEdit) {
+                        this.message('Open an editable clip first.');
+                    } else if (!input && !this.editor) {
+                        this.editCaption(() => this.action('reverse-action'));
+                    } else if (!input || input.disabled || input.readOnly || !input.isConnected) {
+                        this.message('This caption is locked.');
+                    } else {
+                        VoiceHandEdits.reverse('reverse action', voiceController, { keyboard: true });
+                    }
+                    break;
+                }
                 case 'voice': voiceController.toggle(); break;
                 case 'voice-help': this.showPanel(this.ui.dataset.panel === 'voice-help' ? null : 'voice-help'); break;
-                case 'tutorial': tutorialManager.open(this, { startAt: 0 }); break;
                 case 'done': this.finishEdit(); break;
                 case 'advance': this.advance(); break;
                 case 'details': this.focusActions(); break;
-                case 'suggestions': this.setTypingPanel(!this.typingExpanded);break;
-                case 'focus-suggestions': this.focusSuggestions();break;
-                case 'next-flagged': this.navigateFlagged(1);break;
-                case 'previous-flagged': this.navigateFlagged(-1);break;
+                case 'suggestions': this.setTypingPanel(!this.typingExpanded); break;
+                case 'focus-suggestions': this.focusSuggestions(); break;
+                case 'next-flagged': this.navigateFlagged(1); break;
+                case 'previous-flagged': this.navigateFlagged(-1); break;
                 case 'descriptions':
                     this.ui.querySelector('[aria-controls="la-description-copy"]')?.click();
                     break;
@@ -11644,7 +10237,7 @@
         }
 
         onKey(event) {
-            if (tutorialManager.active) return;
+            if (practice?.active) return;
             if (event.defaultPrevented || event.isComposing || this.composing) return;
             if (!this.root.isConnected || !this.root.getClientRects().length) return;
             if ([...document.querySelectorAll('[aria-modal="true"], dialog[open]')].some(dialog => dialog.getClientRects().length)) return;
@@ -11689,24 +10282,24 @@
                 if (!event.repeat) this.showPanel('help');
                 return;
             }
-            if(this.typingAssist.contains(target)){
-                this.handleSuggestionKey(event,chord);return;
+            if (this.typingAssist.contains(target)) {
+                this.handleSuggestionKey(event, chord); return;
             }
-            const history=target.closest?.('#la-description-copy');
-            if(history){
-                const action=shortcutAction(chord,false);
-                if(isVoiceHoldAction(action)){
-                    event.preventDefault();event.stopImmediatePropagation();
-                    if(!event.repeat) voiceController.startPushToTalk('key', { code: event.code, key: event.key, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey }, { directInsert: action === 'voice-dictate' });
-                }else if(['suggestions','focus-suggestions','descriptions','next-flagged','previous-flagged','edit','replay','swap-hands','voice'].includes(action) ||
-                    (action==='play'&&chord!=='Space')){
-                    event.preventDefault();event.stopImmediatePropagation();
-                    if(!event.repeat)this.action(action);
-                }else if(key==='Enter'||key===' '){
+            const history = target.closest?.('#la-description-copy');
+            if (history) {
+                const action = shortcutAction(chord, false);
+                if (isVoiceHoldAction(action)) {
+                    event.preventDefault(); event.stopImmediatePropagation();
+                    if (!event.repeat) voiceController.startPushToTalk('key', { code: event.code, key: event.key, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey }, { directInsert: action === 'voice-dictate' });
+                } else if (['suggestions', 'focus-suggestions', 'descriptions', 'next-flagged', 'previous-flagged', 'edit', 'replay', 'swap-hands', 'voice'].includes(action) ||
+                    (action === 'play' && chord !== 'Space')) {
+                    event.preventDefault(); event.stopImmediatePropagation();
+                    if (!event.repeat) this.action(action);
+                } else if (key === 'Enter' || key === ' ') {
                     // History has its own Copy/Go handling. Never let Ctrl+Enter
                     // or a focused history button trigger workspace submission.
-                    event.preventDefault();event.stopImmediatePropagation();
-                    if(!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
+                    event.preventDefault(); event.stopImmediatePropagation();
+                    if (!event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
                         target.closest?.('button')?.click();
                     }
                 }
@@ -11737,7 +10330,7 @@
             let action = shortcutAction(chord, Boolean(editing));
             if (!this.current() && action !== 'help') return;
             if (editing && !isVoiceHoldAction(action) && target !== this.overlayInput &&
-                (target !== this.description() || (!action?.startsWith('field:') && action !== 'swap-hands' && action !== 'voice'))) return;
+                (target !== this.description() || (!action?.startsWith('field:') && action !== 'swap-hands' && action !== 'reverse-action' && action !== 'voice'))) return;
             if (target === this.overlayInput && key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey) action = 'done';
             if (nativeInteractive && !isVoiceHoldAction(action) && (chord === 'Enter' || chord === 'Space')) {
                 if (action !== 'advance' || !target.closest?.('.la-toolbar [data-action="advance"]')) return;
@@ -11756,9 +10349,7 @@
         }
 
         destroy() {
-            if (tutorialManager.active && tutorialManager.annotator === this) {
-                tutorialManager.annotator = null;
-            }
+            if (practice?.active) practice.close();
             voiceController.endPushToTalk('blur');
             voiceController.detach(this);
             this.finishEdit(false);
@@ -11847,7 +10438,7 @@
     setInterval(() => syncRun(), 5000);
     setInterval(() => drainClipEdits(workspace), 2500);
     addEventListener("online", () => {
-        if(!syncState.blocked) {syncState.next=0;syncRun();}
+        if (!syncState.blocked) { syncState.next = 0; syncRun(); }
         if (workspace) refreshClipEdits(workspace);
     });
     installTaskOverviewHooks();
@@ -11858,7 +10449,7 @@
 
     const playerSelector = '.video-frame .labour-annotator-ui';
     let player, toggle, panel, list, copy, status, returnFocus, markedToggle, jump;
-    let markedOnly=false;
+    let markedOnly = false;
     let rows = [];
     let selected = 0;
 
@@ -11866,7 +10457,7 @@
         const next = document.querySelector(playerSelector);
         if (!next || next === player) return;
         player = next;
-        markedOnly=false;
+        markedOnly = false;
 
         toggle = document.createElement('button');
         toggle.type = 'button';
@@ -11894,23 +10485,23 @@
 
         list = panel.querySelector('.la-copy-list');
         copy = panel.querySelector('[data-copy]');
-        markedToggle=panel.querySelector('[data-marked-only]');
-        jump=panel.querySelector('[data-jump]');
+        markedToggle = panel.querySelector('[data-marked-only]');
+        jump = panel.querySelector('[data-jump]');
         status = panel.querySelector('.la-copy-status');
         toggle.addEventListener('click', () => setOpen(panel.hidden));
-        player.addEventListener('labour:sidepanel',event=>{
-            if(event.detail?.panel==='suggestions'&&!panel.hidden)setOpen(false,false);
+        player.addEventListener('labour:sidepanel', event => {
+            if (event.detail?.panel === 'suggestions' && !panel.hidden) setOpen(false, false);
         });
-        player.addEventListener('labour:audit-changed',()=>{
-            if(!panel.hidden)refreshRows(true);
+        player.addEventListener('labour:audit-changed', () => {
+            if (!panel.hidden) refreshRows(true);
         });
         panel.addEventListener('pointerdown', event => event.stopPropagation());
         panel.addEventListener('click', event => {
             event.stopPropagation();
             if (event.target.closest('[data-close]')) return setOpen(false);
             if (event.target.closest('[data-copy]')) return copySelected();
-            if(event.target.closest('[data-jump]'))return jumpSelected();
-            if(event.target.closest('[data-marked-only]')){markedOnly=!markedOnly;refreshRows(false);list.focus({preventScroll:true});return;}
+            if (event.target.closest('[data-jump]')) return jumpSelected();
+            if (event.target.closest('[data-marked-only]')) { markedOnly = !markedOnly; refreshRows(false); list.focus({ preventScroll: true }); return; }
             const row = event.target.closest('[data-index]');
             if (row) {
                 select(Number(row.dataset.index));
@@ -11961,67 +10552,67 @@
         };
     }
 
-    function setOpen(open, restoreFocus=true) {
+    function setOpen(open, restoreFocus = true) {
         panel.hidden = !open;
         toggle.setAttribute('aria-expanded', String(open));
         if (!open) {
             const focus = returnFocus?.isConnected && !returnFocus.closest('[hidden]') ? returnFocus : toggle;
             returnFocus = null;
-            if(restoreFocus)focus.focus({ preventScroll: true });
+            if (restoreFocus) focus.focus({ preventScroll: true });
             return;
         }
-        const editor=player.querySelector('.la-editor');
-        returnFocus = editor&&!editor.hidden ? editor.querySelector('textarea') : null;
-        player.dispatchEvent(new CustomEvent('labour:sidepanel',{detail:{panel:'descriptions'}}));
+        const editor = player.querySelector('.la-editor');
+        returnFocus = editor && !editor.hidden ? editor.querySelector('textarea') : null;
+        player.dispatchEvent(new CustomEvent('labour:sidepanel', { detail: { panel: 'descriptions' } }));
         refreshRows(false);
         list.focus({ preventScroll: true });
     }
 
     function refreshRows(preserve) {
-        const old=preserve?rows[selected]?.title:null;
-        const root=player.closest('.task-caption-workspace');
-        const cards=Array.from(root.querySelectorAll('.action-card'));
-        const active=cards.find(card=>card.dataset.labourClip==='active');
-        const all=cards.map(card=>({
-            title:card.querySelector('.action-title')?.textContent.trim(),
-            text:card.querySelector('textarea')?.value||'',
-            number:Number(card.querySelector('.action-title')?.textContent.match(/\bClip\s*(\d+)\b/i)?.[1]),
-            flagged:Boolean(card.querySelector('.auditor-wrong-badge')),card
-        })).filter(row=>row.title&&(row.text.trim()||row.flagged));
-        const flagged=all.filter(row=>row.flagged).length;
-        if(!flagged)markedOnly=false;
-        markedToggle.hidden=flagged===0;markedToggle.textContent='⚑ '+flagged;
-        markedToggle.setAttribute('aria-pressed',String(markedOnly));
-        markedToggle.title=markedOnly?'Show all descriptions':'Show auditor-marked clips only';
-        rows=markedOnly?all.filter(row=>row.flagged):all;
-        list.replaceChildren(...rows.map((row,index)=>{
-            const option=document.createElement('div');option.id='la-copy-option-'+index;
-            option.dataset.index=index;option.setAttribute('role','option');
-            if(row.flagged)option.dataset.auditorWrong='true';
-            const label=document.createElement('strong');
-            label.textContent=row.title+(row.flagged?' ⚑ Marked wrong ':' ');
-            option.append(label,row.text.trim().replace(/\s+/g,' '));return option;
+        const old = preserve ? rows[selected]?.title : null;
+        const root = player.closest('.task-caption-workspace');
+        const cards = Array.from(root.querySelectorAll('.action-card'));
+        const active = cards.find(card => card.dataset.labourClip === 'active');
+        const all = cards.map(card => ({
+            title: card.querySelector('.action-title')?.textContent.trim(),
+            text: card.querySelector('textarea')?.value || '',
+            number: Number(card.querySelector('.action-title')?.textContent.match(/\bClip\s*(\d+)\b/i)?.[1]),
+            flagged: Boolean(card.querySelector('.auditor-wrong-badge')), card
+        })).filter(row => row.title && (row.text.trim() || row.flagged));
+        const flagged = all.filter(row => row.flagged).length;
+        if (!flagged) markedOnly = false;
+        markedToggle.hidden = flagged === 0; markedToggle.textContent = '⚑ ' + flagged;
+        markedToggle.setAttribute('aria-pressed', String(markedOnly));
+        markedToggle.title = markedOnly ? 'Show all descriptions' : 'Show auditor-marked clips only';
+        rows = markedOnly ? all.filter(row => row.flagged) : all;
+        list.replaceChildren(...rows.map((row, index) => {
+            const option = document.createElement('div'); option.id = 'la-copy-option-' + index;
+            option.dataset.index = index; option.setAttribute('role', 'option');
+            if (row.flagged) option.dataset.auditorWrong = 'true';
+            const label = document.createElement('strong');
+            label.textContent = row.title + (row.flagged ? ' ⚑ Marked wrong ' : ' ');
+            option.append(label, row.text.trim().replace(/\s+/g, ' ')); return option;
         }));
-        list.scrollTop=0;
-        const index=old?rows.findIndex(r=>r.title===old):rows.findIndex(r=>r.card===active);
-        select(Math.max(0,index));
+        list.scrollTop = 0;
+        const index = old ? rows.findIndex(r => r.title === old) : rows.findIndex(r => r.card === active);
+        select(Math.max(0, index));
     }
 
     function jumpSelected() {
-        const row=rows[selected];
-        if(!row||!Number.isInteger(row.number))return;
-        player.dispatchEvent(new CustomEvent('labour:goto-clip',{detail:{number:row.number}}));
-        status.textContent='Selecting '+row.title;
-        list.focus({preventScroll:true});
+        const row = rows[selected];
+        if (!row || !Number.isInteger(row.number)) return;
+        player.dispatchEvent(new CustomEvent('labour:goto-clip', { detail: { number: row.number } }));
+        status.textContent = 'Selecting ' + row.title;
+        list.focus({ preventScroll: true });
     }
 
     function select(index) {
         list.children[selected]?.setAttribute('aria-selected', 'false');
         selected = Math.min(Math.max(0, index), rows.length - 1);
         const option = list.children[selected];
-        copy.disabled=!rows[selected]?.text.trim();
-        jump.disabled=!Number.isInteger(rows[selected]?.number);
-        status.textContent = option ? '↑ ↓ Select · Enter Copy · Shift+Enter Go'+(!markedToggle.hidden?' · M Marked':'') : 'No descriptions available';
+        copy.disabled = !rows[selected]?.text.trim();
+        jump.disabled = !Number.isInteger(rows[selected]?.number);
+        status.textContent = option ? '↑ ↓ Select · Enter Copy · Shift+Enter Go' + (!markedToggle.hidden ? ' · M Marked' : '') : 'No descriptions available';
         if (!option) {
             list.removeAttribute('aria-activedescendant');
             return;
@@ -12077,19 +10668,19 @@
             const holdKeys = JSON.parse(player.dataset.voiceHoldKeys || '[]');
             const kNorm = key.length === 1 ? key.toUpperCase() : key;
             if (holdKeys.includes(kNorm)) return;
-        } catch {}
+        } catch { }
         if (!['ArrowUp', 'ArrowDown', 'Escape'].includes(key) &&
-            !(key==='Enter'&&event.target===list) &&
-            !(key.toLowerCase()==='m'&&!markedToggle.hidden&&event.target===list)) return;
+            !(key === 'Enter' && event.target === list) &&
+            !(key.toLowerCase() === 'm' && !markedToggle.hidden && event.target === list)) return;
 
         event.preventDefault();
         event.stopImmediatePropagation();
         if (key === 'Escape') setOpen(false);
-        else if(key.toLowerCase()==='m'){
-            if(!event.repeat){markedOnly=!markedOnly;refreshRows(false);}
+        else if (key.toLowerCase() === 'm') {
+            if (!event.repeat) { markedOnly = !markedOnly; refreshRows(false); }
         }
         else if (key === 'Enter') {
-            if (!event.repeat) event.shiftKey?jumpSelected():copySelected();
+            if (!event.repeat) event.shiftKey ? jumpSelected() : copySelected();
         } else select(selected + (key === 'ArrowUp' ? -1 : 1));
     }, true);
 
@@ -12244,7 +10835,8 @@
     }).observe(document.body, { childList: true, subtree: true });
     mount();
 })();
-(() => { const style = document.createElement("style"); style.textContent = `
+(() => {
+    const style = document.createElement("style"); style.textContent = `
 
         .labour-workbench .video-frame > video { object-fit: contain !important; }
         .labour-annotator-ui { --la-margin: 0px; --la-rail: min(300px, var(--la-margin)); }
@@ -12287,9 +10879,11 @@
         .labour-annotator-ui .la-voice-help { max-height: 75%; width: min(460px, 100%); }
         .labour-annotator-ui #la-description-copy { left: 4px; right: auto; top: 78px; width: calc(var(--la-rail) - 8px); max-width: none; height: calc(100% - 88px); }
 
-`; document.head.append(style); })();
+`; document.head.append(style);
+})();
 
-(() => { const css = document.createElement('style'); css.textContent = `
+(() => {
+    const css = document.createElement('style'); css.textContent = `
 .labour-annotator-ui .la-clip-scale { position:absolute; bottom:6px; left:50%; transform:translateX(-50%); width:calc(100% - 2 * var(--la-rail, 0px) - 16px); box-sizing:border-box; padding:5px 12px; background:color-mix(in srgb, var(--la-native-surface,#111827) 85%,transparent); border:1px solid color-mix(in srgb,currentColor 30%,transparent); border-radius:5px; pointer-events:auto; z-index:22; color:var(--la-native-text,#f8fafc); }
 .labour-annotator-ui .la-scale-track { position:relative; width:100%; }
 .labour-annotator-ui .la-scale-ruler { position:relative; height:19px; overflow:hidden; border-bottom:1px solid #8993a066; }
@@ -12310,4 +10904,5 @@
 .labour-annotator-ui:not([data-la-fullscreen="true"]) :is(.la-action-rail .la-panel,.la-audit-nav,.la-clip-scale,[data-action="details"]) { display:none !important; }
 .labour-annotator-ui:not([data-la-fullscreen="true"]) .la-action-rail { inset:5px 5px auto auto; width:max-content; max-width:48%; border:0; padding:0; overflow:visible; background:transparent; pointer-events:none; }
 .labour-annotator-ui:not([data-la-fullscreen="true"]) .la-action-rail .la-daily { pointer-events:auto; }
-`; document.head.append(css); })();
+`; document.head.append(css);
+})();
